@@ -225,6 +225,70 @@ int drawtable(int x, int y, int rows, int cols, int cell_w, int cell_h, const ch
     return clicked;
 }
 
+int drawtabs(int x, int y, int total_width, int tab_height, const char *tabs[], int num_tabs, int *active_tab) {
+    if (num_tabs <= 0) return 0;
+    
+    int old_color = current_color;
+    int old_fill = current_fill_color;
+    int old_horiz = current_text_horiz;
+    int old_vert = current_text_vert;
+    
+    int tab_w = total_width / num_tabs;
+    int clicked = 0;
+    
+    /* Detección de clic */
+    if (ismouseclick()) {
+        if (mouse_x >= x && mouse_x < x + total_width && mouse_y >= y && mouse_y < y + tab_height) {
+            int clicked_index = (mouse_x - x) / tab_w;
+            if (clicked_index >= 0 && clicked_index < num_tabs) {
+                if (active_tab) *active_tab = clicked_index;
+                clicked = 1;
+            }
+            clearmouseclick();
+        }
+    }
+    
+    settextjustify(CENTER_TEXT, CENTER_TEXT);
+    
+    for (int i = 0; i < num_tabs; i++) {
+        int tx = x + i * tab_w;
+        int ty = y;
+        
+        int is_active = (active_tab && *active_tab == i);
+        
+        /* Pestaña activa es blanca (iluminada), inactiva es gris */
+        if (is_active) {
+            setfillstyle(SOLID_FILL, WHITE);
+        } else {
+            setfillstyle(SOLID_FILL, LIGHTGRAY);
+        }
+        
+        bar(tx, ty, tx + tab_w, ty + tab_height);
+        
+        /* Contorno de la pestaña */
+        setcolor(BLACK);
+        rectangle(tx, ty, tx + tab_w, ty + tab_height);
+        
+        /* Ocultar la linea inferior de la pestaña activa para fusionarla con el form */
+        if (is_active) {
+            setcolor(WHITE);
+            line(tx + 1, ty + tab_height, tx + tab_w - 1, ty + tab_height);
+        }
+        
+        /* Texto */
+        setcolor(BLACK);
+        if (tabs[i]) {
+            outtextxy(tx + tab_w / 2, ty + tab_height / 2, tabs[i]);
+        }
+    }
+    
+    setcolor(old_color);
+    setfillstyle(SOLID_FILL, old_fill);
+    settextjustify(old_horiz, old_vert);
+    
+    return clicked;
+}
+
 int ismouseclick(void) {
 
     return mouse_clicked;

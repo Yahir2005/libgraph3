@@ -139,3 +139,4 @@ int main() {
 * `progressbar(left, top, right, bottom, porcentaje)`
 * `inputdialog_int(prompt)`
 * `drawtable(x, y, rows, cols, w, h, headers, data, &sel_row, &sel_col)`
+* `drawtabs(x, y, total_width, tab_height, tabs, num_tabs, &active_tab)`

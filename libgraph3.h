@@ -115,6 +115,7 @@ void progressbar(int left, int top, int right, int bottom, int porcentaje);
 int slider(int x, int y, int len, const char *text, int *valor);
 int textfield(int x, int y, int width, char *buffer, int max_len, int *is_focused);
 int drawtable(int x, int y, int rows, int cols, int cell_w, int cell_h, const char *headers[], const char *data[], int *sel_row, int *sel_col);
+int drawtabs(int x, int y, int total_width, int tab_height, const char *tabs[], int num_tabs, int *active_tab);
 
 /* Cuadros de Diálogo (UI) */
 int inputdialog_int(const char *prompt);
