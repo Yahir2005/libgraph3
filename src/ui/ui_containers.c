@@ -316,8 +316,19 @@ void desktoppane(int left, int top, int right, int bottom) {
     lg_ui_restore_state(&state);
 }
 
+static LGInternalFrame *lg_top_clicked_frame = NULL;
+static LGInternalFrame *lg_active_drag_frame = NULL;
+static int lg_lp_bounds[4] = { 0, 0, 0, 0 };
+static int lg_lp_has_bounds = 0;
+
 void layeredpane_begin(int left, int top, int right, int bottom) {
     lg_current_ui_layer = LG_LAYER_DEFAULT;
+    lg_top_clicked_frame = NULL;
+    lg_lp_bounds[0] = left;
+    lg_lp_bounds[1] = top;
+    lg_lp_bounds[2] = right;
+    lg_lp_bounds[3] = bottom;
+    lg_lp_has_bounds = 1;
     begin_clip_rect(left, top, right, bottom);
 }
 
@@ -338,12 +349,49 @@ static int lg_cmp_frames_ptr(const void *a, const void *b) {
 }
 
 void layeredpane_sort_frames(LGInternalFrame *frames[], int num_frames) {
-    if (!frames || num_frames <= 1) return;
-    qsort(frames, (size_t)num_frames, sizeof(LGInternalFrame *), lg_cmp_frames_ptr);
+    if (!frames || num_frames <= 0) return;
+    if (num_frames > 1) {
+        qsort(frames, (size_t)num_frames, sizeof(LGInternalFrame *), lg_cmp_frames_ptr);
+    }
+
+    /* Resolver impacto de clic de arriba hacia abajo para no atravesar ventanas */
+    lg_procesar_eventos();
+    lg_top_clicked_frame = NULL;
+    if (ismouseclick() &&
+        (!lg_lp_has_bounds ||
+         lg_ui_point_in_rect(lg_click_x, lg_click_y,
+                             lg_lp_bounds[0], lg_lp_bounds[1],
+                             lg_lp_bounds[2], lg_lp_bounds[3]))) {
+        int cx = lg_click_x;
+        int cy = lg_click_y;
+        int title_h = 26;
+        for (int i = num_frames - 1; i >= 0; i--) {
+            LGInternalFrame *f = frames[i];
+            if (!f || f->closed) continue;
+            int fx1 = f->x;
+            int fy1 = f->y;
+            int fw  = (f->w > 120) ? f->w : 120;
+            int fh  = (f->h > 60)  ? f->h : 60;
+            if (f->minimized) {
+                fw = 180;
+                fh = title_h + 2;
+            }
+            if (f->maximized || lg_ui_point_in_rect(cx, cy, fx1, fy1, fx1 + fw, fy1 + fh)) {
+                lg_top_clicked_frame = f;
+                f->z_order = ++lg_next_frame_z;
+                if (num_frames > 1) {
+                    qsort(frames, (size_t)num_frames, sizeof(LGInternalFrame *), lg_cmp_frames_ptr);
+                }
+                break;
+            }
+        }
+    }
 }
 
 void layeredpane_end(void) {
     lg_current_ui_layer = LG_LAYER_DEFAULT;
+    lg_top_clicked_frame = NULL;
+    lg_lp_has_bounds = 0;
     end_clip_rect();
 }
 
@@ -357,19 +405,38 @@ int internalframe(LGInternalFrame *frame, const char *title, const int bounds_re
     int by2 = bounds_rect4 ? bounds_rect4[3] : getmaxy();
 
     int title_h = 26;
-    int fx1 = frame->x;
-    int fy1 = frame->y;
     int fw  = (frame->w > 120) ? frame->w : 120;
     int fh  = (frame->h > 60)  ? frame->h : 60;
+    if (bounds_rect4) {
+        int max_w = (bx2 - bx1) - 4;
+        int max_h = (by2 - by1) - 4;
+        if (max_w > 120 && fw > max_w) fw = max_w;
+        if (max_h > 60  && fh > max_h) fh = max_h;
+    }
+
+    int fx1 = frame->x;
+    int fy1 = frame->y;
 
     if (frame->maximized) {
         fx1 = bx1 + 2;
         fy1 = by1 + 2;
         fw  = (bx2 - bx1) - 4;
         fh  = (by2 - by1) - 4;
-    } else if (frame->minimized) {
-        fw = 180;
-        fh = title_h + 2;
+    } else {
+        if (frame->minimized) {
+            fw = 180;
+            fh = title_h + 2;
+        }
+        if (bounds_rect4) {
+            if (fx1 < bx1) fx1 = bx1;
+            if (fy1 < by1) fy1 = by1;
+            if (fx1 + fw > bx2) fx1 = bx2 - fw;
+            if (fy1 + title_h > by2) fy1 = by2 - title_h;
+            if (fx1 < bx1) fx1 = bx1;
+            if (fy1 < by1) fy1 = by1;
+            frame->x = fx1;
+            frame->y = fy1;
+        }
     }
 
     int fx2 = fx1 + fw;
@@ -385,36 +452,44 @@ int internalframe(LGInternalFrame *frame, const char *title, const int bounds_re
     int btn_y1   = fy1 + 4;
     int btn_y2   = fy1 + title_h - 2;
 
-    /* Botones de ventana y arrastre */
-    if (lg_ui_consume_click_in_rect(close_x1, btn_y1, close_x1 + btn_w, btn_y2)) {
-        frame->closed = 1;
-        frame->dragging = 0;
-        lg_ui_restore_state(&state);
-        return 0;
-    }
-    if (lg_ui_consume_click_in_rect(max_x1, btn_y1, max_x1 + btn_w, btn_y2)) {
-        frame->z_order = ++lg_next_frame_z;
-        if (!frame->maximized) {
-            frame->saved_x = frame->x; frame->saved_y = frame->y;
-            frame->saved_w = frame->w; frame->saved_h = frame->h;
-            frame->maximized = 1;
-            frame->minimized = 0;
-        } else {
-            frame->x = frame->saved_x; frame->y = frame->saved_y;
-            frame->w = frame->saved_w; frame->h = frame->saved_h;
-            frame->maximized = 0;
+    int can_interact = (lg_top_clicked_frame == NULL || lg_top_clicked_frame == frame);
+
+    /* Botones de ventana y arrastre (solo la ventana superior en el punto del clic) */
+    if (can_interact) {
+        if (lg_ui_consume_click_in_rect(close_x1, btn_y1, close_x1 + btn_w, btn_y2)) {
+            frame->closed = 1;
+            frame->dragging = 0;
+            if (lg_active_drag_frame == frame) lg_active_drag_frame = NULL;
+            lg_ui_restore_state(&state);
+            return 0;
         }
-    } else if (lg_ui_consume_click_in_rect(min_x1, btn_y1, min_x1 + btn_w, btn_y2)) {
-        frame->z_order = ++lg_next_frame_z;
-        frame->minimized = !frame->minimized;
-        if (frame->minimized) frame->maximized = 0;
-    } else if (!frame->maximized && lg_ui_consume_click_in_rect(fx1, fy1, min_x1 - 2, fy1 + title_h)) {
-        frame->z_order = ++lg_next_frame_z;
-        frame->dragging = 1;
-        frame->drag_dx = mousex() - frame->x;
-        frame->drag_dy = mousey() - frame->y;
-    } else if (ismouseclick() && lg_ui_point_in_rect(lg_mouse_x, lg_mouse_y, fx1, fy1, fx2, fy2)) {
-        frame->z_order = ++lg_next_frame_z;
+        if (lg_ui_consume_click_in_rect(max_x1, btn_y1, max_x1 + btn_w, btn_y2)) {
+            frame->z_order = ++lg_next_frame_z;
+            if (!frame->maximized) {
+                frame->saved_x = frame->x; frame->saved_y = frame->y;
+                frame->saved_w = frame->w; frame->saved_h = frame->h;
+                frame->maximized = 1;
+                frame->minimized = 0;
+            } else {
+                frame->x = frame->saved_x; frame->y = frame->saved_y;
+                frame->w = frame->saved_w; frame->h = frame->saved_h;
+                frame->maximized = 0;
+            }
+        } else if (lg_ui_consume_click_in_rect(min_x1, btn_y1, min_x1 + btn_w, btn_y2)) {
+            frame->z_order = ++lg_next_frame_z;
+            frame->minimized = !frame->minimized;
+            if (frame->minimized) frame->maximized = 0;
+        } else if (!frame->maximized &&
+                   (lg_active_drag_frame == NULL || lg_active_drag_frame == frame) &&
+                   lg_ui_consume_click_in_rect(fx1, fy1, min_x1 - 2, fy1 + title_h)) {
+            frame->z_order = ++lg_next_frame_z;
+            frame->dragging = 1;
+            lg_active_drag_frame = frame;
+            frame->drag_dx = lg_click_x - frame->x;
+            frame->drag_dy = lg_click_y - frame->y;
+        } else if (ismouseclick() && lg_ui_point_in_rect(lg_click_x, lg_click_y, fx1, fy1, fx2, fy2)) {
+            frame->z_order = ++lg_next_frame_z;
+        }
     }
 
     if (frame->dragging) {
@@ -435,6 +510,7 @@ int internalframe(LGInternalFrame *frame, const char *title, const int bounds_re
             btn_y2   = fy1 + title_h - 2;
         } else {
             frame->dragging = 0;
+            if (lg_active_drag_frame == frame) lg_active_drag_frame = NULL;
         }
     }
 
@@ -721,8 +797,8 @@ int editorpane(int left, int top, int right, int bottom, char *buffer, int max_l
 
     int auto_scroll = 0;
     if (focused) {
-        int key = lg_pop_key_for_multiline(1);
-        if (key != 0) {
+        int key;
+        while ((key = lg_pop_key_for_multiline(1)) != 0) {
             int len = (int)strlen(buffer);
             if ((key == '\b' || key == 8) && len > 0) {
                 buffer[--len] = '\0';

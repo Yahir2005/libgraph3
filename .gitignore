@@ -33,6 +33,8 @@ examples/*
 !examples/*.bmp
 !examples/*.png
 !examples/README*
+!examples/webui_app/
+!examples/webui_app/*
 
 tools/*
 !tools/*.c

@@ -8,6 +8,7 @@ void lg_ui_save_state(LGUIState *state, float ui_font_size) {
     state->text_horiz = lg_current_text_horiz;
     state->text_vert = lg_current_text_vert;
     state->text_size = lg_current_text_size;
+    lg_current_text_size = (int)ui_font_size;
     if (lg_default_font) {
         TTF_SetFontSize(lg_default_font, ui_font_size);
     }
@@ -17,6 +18,7 @@ void lg_ui_restore_state(const LGUIState *state) {
     setcolor(state->color);
     setfillstyle(state->fill_pattern, state->fill_color);
     settextjustify(state->text_horiz, state->text_vert);
+    lg_current_text_size = state->text_size;
     if (lg_default_font) {
         TTF_SetFontSize(lg_default_font, (float)state->text_size);
     }
@@ -43,7 +45,7 @@ int lg_ui_point_in_rect(int px, int py, int left, int top, int right, int bottom
 
 int lg_ui_consume_click_in_rect(int left, int top, int right, int bottom) {
     lg_procesar_eventos();
-    if (ismouseclick() && lg_ui_point_in_rect(lg_mouse_x, lg_mouse_y, left, top, right, bottom)) {
+    if (ismouseclick() && lg_ui_point_in_rect(lg_click_x, lg_click_y, left, top, right, bottom)) {
         clearmouseclick();
         return 1;
     }

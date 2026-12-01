@@ -1,6 +1,6 @@
-# libgraph3: BGI / `<graphics.h>` Moderno para Linux
+# libgraph3: BGI / `<graphics.h>` Moderno para Linux y macOS
 
-**libgraph3** es una reimplementación moderna, ligera y acelerada por hardware de la clásica librería `graphics.h` (Borland Graphics Interface - BGI) de MS-DOS. Está construida en C puro utilizando **SDL 3** y **CMake**, diseñada específicamente para compilar y funcionar de manera nativa en distribuciones Linux modernas sin las dependencias obsoletas de hace 20 años.
+**libgraph3** es una reimplementación moderna, ligera y acelerada por hardware de la clásica librería `graphics.h` (Borland Graphics Interface - BGI) de MS-DOS. Está construida en C puro utilizando **SDL 3** y **CMake**, diseñada para compilar y funcionar de manera nativa en **Linux** y **macOS 12+**, manteniendo retrocompatibilidad con Turbo C++ mientras suma componentes UI estilo Swing y soporte híbrido **WebUI (HTML/CSS/JS)**.
 
 ## 🚀 Motivación
 
@@ -14,9 +14,11 @@ Este proyecto nace para ayudar a estudiantes de ingeniería de software y entusi
 * **True Color y Retrocompatibilidad:** Utiliza la nueva macro `COLOR(r,g,b)` para renderizar millones de colores, mientras mantiene la compatibilidad 100% estricta con los clásicos colores DOS (`YELLOW`, `RED`, etc.) de Turbo C.
 * **Resoluciones HD:** Soporte para resoluciones dinámicas mediante `initwindow(width, height)`.
 * **Carga de Imágenes (Sprites):** Soporte para capturar y pegar porciones de la VRAM (`getimage` / `putimage`), y para cargar archivos gráficos externos (`readimagefile`) ideal para videojuegos retro.
-* **Teclado Asíncrono:** Funciones como `kbhit()` permiten leer el teclado en tiempo real sin bloquear la ejecución del programa.
+* **Teclado Asíncrono y Protocolo DOS Completo:** `kbhit()`, `getch()` (incluyendo prefijo `0` + scan code para flechas y `F1-F12`) y `bioskey()`.
+* **Sonido PC Speaker en SDL3:** Sintetizador de onda cuadrada real para `sound(freq)` y `nosound()` de `<dos.h>`.
 * **Tipografía Dinámica e Independiente:** Motor de texto TrueType (`SDL3_ttf`) con escalado al vuelo. Descarga automáticamente una fuente libre durante la instalación, asegurando total portabilidad.
-* **Interfaz Gráfica Integrada:** Soporte para widgets como `button`, `slider`, `progressbar`, `checkbox`, y detección fácil del ratón.
+* **Suite UI Estilo Swing Integrada:** Más de 20 widgets y contenedores (`button`, `togglebutton`, `radiobutton`, `passwordfield`, `formattedfield`, `spinner`, `combobox`, `listview`, `treeview`, `toolbar`, `scrollpane`, `splitpane`, `desktoppane`, `internalframe`, `textpane`, `editorpane`, tablas y pestañas).
+* **WebUI Híbrido (`<webui.h>`):** Permite construir interfaces en HTML/CSS/JS con puente bidireccional `window.LibGraph` ↔ C/C++. Por defecto usa un servidor HTTP local integrado + navegador del sistema (**0 dependencias extra**), y opcionalmente puede cargar el plugin separado `libgraph3_web` (CEF OSR) para renderizar la UI como textura dentro de la ventana SDL3.
 
 ---
 
@@ -31,9 +33,12 @@ Abre tu terminal y ejecuta:
 git clone https://github.com/<TU_USUARIO>/libgraph3.git
 cd libgraph3
 
-# 2. Ejecutar el Instalador
+# 2. Ejecutar el Instalador (por defecto sin CEF, ligero)
 chmod +x install.sh
 ./install.sh
+
+# Opcional: compilar e instalar también el plugin CEF OSR (libgraph3_web)
+./install.sh --with-cef=/ruta/a/cef_binary
 ```
 
 El instalador te preguntará si deseas bajar las dependencias (como `cmake`, `git` o herramientas X11/Wayland), descargará las fuentes necesarias, compilará la librería, instalará los binarios en tu sistema e inyectará el atajo universal de compilación.
@@ -75,8 +80,17 @@ Incluyendo las cabeceras clásicas puedes compilar código heredado de Turbo C /
 * **Con `cgraph`:** Soporta bloques literales `asm { mov ah, 0Ch ... int 10h }` mediante el pre-traductor automático `cgraph-asm` (`cgraph-asm [--legacy] <entrada> <salida>`).
 * **Con `gcc`/`g++` directo:** Usa la macro `ASM( ... )` o `dos_asm("...")` (consulta [examples/dos_asm_demo.c](examples/dos_asm_demo.c)).
 
-### Directorio de Ejemplos
-Dentro del repositorio clonado encontrarás una carpeta llamada `examples/`. Te sugerimos explorar y compilar los archivos (`01_basico.c`, ..., `08_pestanas.c`, `login_demo.c`, `lamp_installer.c`, `cpp_demo.cpp`, `dos_asm_demo.c`) para dominar rápidamente la librería.
+### WebUI Híbrido (`<webui.h>` — HTML/CSS/JS + C/C++)
+Con `<webui.h>` puedes controlar un lienzo BGI desde una interfaz moderna en HTML/CSS/JS con comunicación bidireccional segura en el hilo principal:
+* **Por defecto (Opción C — `WEBUI_BACKEND_BROWSER`):** Servidor HTTP local (`127.0.0.1`, puerto efímero y token de sesión) + navegador del sistema. Cero dependencias extra y funciona en Linux, macOS 12+ y Windows sin configuración adicional.
+* **Opcional (Opción A — `WEBUI_BACKEND_CEF`):** Plugin independiente `libgraph3_web.{so,dylib,dll}` compilado con `-DLIBGRAPH3_ENABLE_WEBUI=ON -DCEF_ROOT=...` y cargado dinámicamente cuando solicitas `WEBUI_BACKEND_CEF` o `LIBGRAPH3_WEB_BACKEND=cef`. `libgraph3.so` nunca enlaza contra `libcef`.
+* Consulta la guía completa en [docs/WEBUI.md](docs/WEBUI.md) y los demos [examples/webui_hybrid_demo.c](examples/webui_hybrid_demo.c) y [examples/10_webui_archivos.c](examples/10_webui_archivos.c).
+
+### Documentación Detallada y Directorio de Ejemplos
+* **[docs/WEBUI.md](docs/WEBUI.md):** Guía completa de WebUI (Opción C por defecto, plugin CEF opcional, API C/JS, seguridad y variables de entorno).
+* **[docs/COMPONENTES_UI.md](docs/COMPONENTES_UI.md):** Referencia y ejemplos de los componentes UI estilo Swing (formularios, árboles, scroll, split pane, MDI y editor C/C++).
+* **[docs/MODO_LEGACY_DOS.md](docs/MODO_LEGACY_DOS.md):** Modo `--legacy`, bloques `asm {}`, audio PC Speaker (`sound()`/`nosound()`) y tabla de teclas extendidas DOS.
+* **[examples/README.md](examples/README.md):** Catálogo completo de todos los ejemplos (`01_basico.c` .. `13_legacy_sonido_teclado.c`, `webui_hybrid_demo.c`, `login_demo.c`, `dos_asm_demo.c`, `cpp_demo.cpp`).
 
 ### Código Básico (Hola Mundo Gráfico)
 
@@ -200,3 +214,12 @@ int main() {
   * `splitpane(left, top, right, bottom, vertical_split, &ratio, first_rect4, second_rect4)`
   * `desktoppane(left, top, right, bottom)` y `internalframe(&frame, title, bounds_rect4, client_rect4)` (`LGInternalFrame`)
   * `layeredpane_begin(...)`, `layeredpane_set_layer(...)`, `layeredpane_sort_frames(...)`, `layeredpane_end()` (`LG_LAYER_*`)
+
+**Audio PC Speaker (`<dos.h>`):**
+* `sound(unsigned frequency)` y `nosound()`
+
+**WebUI Híbrido (`<webui.h>`):**
+* Ciclo de vida e introspección: `webui_init()`, `webui_init_ex(&cfg)`, `webui_close()`, `webui_unload()`, `webui_available()`, `webui_backend_available(backend)`, `webui_active_backend()`, `webui_is_ready()`, `webui_url()`, `webui_last_error()`
+* Contenido y seguridad: `webui_set_root(dir)`, `webui_load(path)`, `webui_set_html(html)`, `webui_reload()`, `webui_eval(js)`
+* Geometría y eventos: `webui_show()`, `webui_hide()`, `webui_set_position(x, y)`, `webui_set_size(w, h)`, `webui_get_bounds(&rect)`, `webui_is_visible()`, `webui_pump()`
+* Puente JS ↔ C: `webui_bind(method, cb, userdata)`, `webui_unbind(method)`, `webui_on_message(cb, userdata)`, `webui_post(event, json)` *(y en JS: `LibGraph.invoke`, `LibGraph.message`, `LibGraph.on`)*

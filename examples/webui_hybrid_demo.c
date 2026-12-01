@@ -168,6 +168,7 @@ int main(int argc, char **argv) {
     printf("WebUI activo: backend=%s url=%s\n",
            webui_active_backend() == WEBUI_BACKEND_CEF ? "CEF (OSR)" : "Browser (HTTP local)",
            webui_url());
+    fflush(stdout);
 
     webui_bind("set_speed", cb_set_speed, &state);
     webui_bind("set_radius", cb_set_radius, &state);

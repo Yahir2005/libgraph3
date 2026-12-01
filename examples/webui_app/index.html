@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LibGraph3 — Editor Visual WebUI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <h1>LibGraph3 WebUI (Archivos Locales)</h1>
+      <span id="badge" class="badge">conectando...</span>
+    </header>
+
+    <section class="panel">
+      <div class="row">
+        <label for="shape">Figura BGI</label>
+        <select id="shape">
+          <option value="circle">Círculo</option>
+          <option value="rect">Rectángulo</option>
+          <option value="star">Estrella</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label for="size">Tamaño: <strong id="sizeVal">45</strong> px</label>
+        <input id="size" type="range" min="15" max="120" value="45">
+      </div>
+
+      <div class="row">
+        <label for="color">Color BGI</label>
+        <select id="color">
+          <option value="11">Cyan Claro</option>
+          <option value="14">Amarillo</option>
+          <option value="10">Verde Claro</option>
+          <option value="13">Magenta Claro</option>
+          <option value="12">Rojo Claro</option>
+          <option value="15">Blanco</option>
+        </select>
+      </div>
+
+      <div class="actions">
+        <button id="addBtn" class="primary">Agregar figura</button>
+        <button id="clearBtn" class="danger">Limpiar lienzo</button>
+      </div>
+    </section>
+
+    <section class="panel stats">
+      <div>Figuras en lienzo: <strong id="count">0</strong></div>
+      <div>Último evento C: <code id="lastEvt">—</code></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
