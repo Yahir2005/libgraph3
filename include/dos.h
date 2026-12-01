@@ -3,6 +3,7 @@
 
 #include "_defs.h"
 #include "libgraph3.h"
+#include "legacy.h"
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
@@ -96,13 +97,7 @@ void outport(int portid, int value);
 
 #ifndef LIBGRAPH3_TURBOC_HELPERS
 #define LIBGRAPH3_TURBOC_HELPERS
-char *itoa(int value, char *str, int base);
-void dos_sleep(unsigned int seconds);
-void dos_randomize(void);
-int dos_random(int n);
 #define sleep(s)    dos_sleep((unsigned int)(s))
-#define randomize() dos_randomize()
-#define random(n)   dos_random((int)(n))
 #endif
 
 /* ============================================================================

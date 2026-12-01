@@ -1,4 +1,7 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.17)
+if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS deployment version")
+endif()
 project(libgraph3 LANGUAGES C CXX)
 
 include(FetchContent)
@@ -35,6 +38,8 @@ add_library(graph3 SHARED
     src/dos_compat.c
     src/ui/ui_basic.c
     src/ui/ui_input.c
+    src/ui/ui_select.c
+    src/ui/ui_containers.c
     src/ui/ui_table.c
     src/ui/ui_tabs.c
 )
@@ -48,6 +53,13 @@ target_include_directories(graph3
 )
 
 target_link_libraries(graph3 PUBLIC SDL3::SDL3 SDL3_ttf::SDL3_ttf m)
+
+if(APPLE)
+    set_target_properties(graph3 PROPERTIES
+        MACOSX_RPATH TRUE
+        INSTALL_RPATH "@loader_path;/usr/local/lib"
+    )
+endif()
 
 # ---------------------------------------------------------
 # 2. HERRAMIENTAS Y EJEMPLOS (Opcionales)
@@ -93,6 +105,7 @@ install(FILES
     include/bios.h
     include/_null.h
     include/_defs.h
+    include/legacy.h
     include/process.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )

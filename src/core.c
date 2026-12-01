@@ -22,6 +22,7 @@ int lg_current_text_size = 18;
 int lg_current_font = DEFAULT_FONT;
 int lg_current_text_dir = HORIZ_DIR;
 int lg_current_charsize = 1;
+int lg_bgi_compat_mode = 0;
 
 struct arccoordstype lg_last_arc = {0, 0, 0, 0, 0, 0};
 struct viewporttype lg_viewport = {0, 0, 639, 479, 1};
@@ -31,6 +32,10 @@ int lg_mouse_x = 0;
 int lg_mouse_y = 0;
 int lg_mouse_clicked = 0;
 int lg_mouse_down = 0;
+int lg_click_x = 0;
+int lg_click_y = 0;
+int lg_frame_has_click = 0;
+int lg_click_age = 0;
 
 #define LG_MAX_PAGES 4
 static SDL_Texture* lg_pages[LG_MAX_PAGES] = {NULL, NULL, NULL, NULL};
@@ -123,6 +128,12 @@ static void lg_destroy_pages(void) {
     lg_visual_page = 0;
 }
 
+static void lg_compute_window_size(int width, int height, int *win_w, int *win_h) {
+    int scale = (width <= 320 && height <= 240) ? 2 : 1;
+    *win_w = width * scale;
+    *win_h = height * scale;
+}
+
 void lg_set_resolution(int width, int height) {
     if (width <= 0 || height <= 0) return;
 
@@ -135,7 +146,9 @@ void lg_set_resolution(int width, int height) {
     lg_logical_height = height;
     lg_viewport = (struct viewporttype){0, 0, width - 1, height - 1, 1};
 
-    SDL_SetWindowSize(lg_window, width, height);
+    int win_w = width, win_h = height;
+    lg_compute_window_size(width, height, &win_w, &win_h);
+    SDL_SetWindowSize(lg_window, win_w, win_h);
     SDL_SetRenderLogicalPresentation(lg_renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     lg_destroy_pages();
@@ -156,7 +169,10 @@ void initwindow(int width, int height, const char* title) {
         return;
     }
 
-    if (!SDL_CreateWindowAndRenderer(title ? title : "libgraph3", width, height, SDL_WINDOW_RESIZABLE, &lg_window, &lg_renderer)) {
+    int win_w = width, win_h = height;
+    lg_compute_window_size(width, height, &win_w, &win_h);
+
+    if (!SDL_CreateWindowAndRenderer(title ? title : "libgraph3", win_w, win_h, SDL_WINDOW_RESIZABLE, &lg_window, &lg_renderer)) {
         printf("Error creando ventana: %s\n", SDL_GetError());
         return;
     }
@@ -166,7 +182,9 @@ void initwindow(int width, int height, const char* title) {
         return;
     }
 
-    lg_default_font = lg_load_fallback_font(18.0f);
+    float init_font_sz = lg_bgi_compat_mode ? 9.0f : 18.0f;
+    lg_current_text_size = (int)init_font_sz;
+    lg_default_font = lg_load_fallback_font(init_font_sz);
     if (!lg_default_font) {
         printf("Advertencia: No se pudo cargar una fuente TrueType (/usr/local/share/libgraph3/font.ttf o fuentes del sistema). Error: %s\n", SDL_GetError());
     }
@@ -246,6 +264,7 @@ void initgraph(int *graphdriver, int *graphmode, const char *pathtodriver) {
     resolve_bgi_mode(graphdriver, graphmode, &w, &h);
     if (graphdriver) lg_current_graphdriver = *graphdriver;
     if (graphmode)   lg_current_graphmode = *graphmode;
+    lg_bgi_compat_mode = 1;
     initwindow(w, h, "libgraph3 - Motor SDL3");
 }
 
@@ -466,6 +485,7 @@ void getarccoords(struct arccoordstype *arccoords) {
 }
 
 void closegraph(void) {
+    lg_sound_on_closegraph();
     lg_destroy_pages();
     if (lg_default_font) {
         TTF_CloseFont(lg_default_font);
@@ -485,6 +505,9 @@ void closegraph(void) {
     lg_key_buffer = 0;
     lg_mouse_clicked = 0;
     lg_mouse_down = 0;
+    lg_frame_has_click = 0;
+    lg_click_age = 0;
+    lg_bgi_compat_mode = 0;
     SDL_Quit();
 }
 
@@ -515,6 +538,18 @@ void setbkcolor(int color) {
 }
 
 void cleardevice(void) {
+    if (lg_frame_has_click) {
+        lg_click_age++;
+        if (lg_click_age > 1) {
+            lg_frame_has_click = 0;
+        }
+    }
+    if (lg_window) {
+        lg_procesar_eventos();
+        if (lg_frame_has_click && lg_click_age == 0) {
+            lg_click_age = 1;
+        }
+    }
     BGIColor bg = lg_resolve_color(lg_current_bkcolor);
     SDL_SetRenderDrawColor(lg_renderer, bg.r, bg.g, bg.b, SDL_ALPHA_OPAQUE);
     SDL_RenderClear(lg_renderer);

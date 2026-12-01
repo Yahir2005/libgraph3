@@ -28,7 +28,7 @@ if [[ "$opc" == "s" || "$opc" == "S" ]]; then
     elif [ "$OS_TYPE" == "fedora" ]; then
         sudo dnf groupinstall -y "Development Tools" && sudo dnf install -y cmake git libX11-devel wayland-devel
     elif [ "$OS_TYPE" == "macos" ]; then
-        brew install cmake git
+        brew install cmake git pkg-config freetype harfbuzz
     fi
 else
     echo "[1/4] Saltando instalación de dependencias."
@@ -36,22 +36,30 @@ fi
 
 echo "[2/4] Compilando libgraph3..."
 mkdir -p build && cd build
-cmake .. -DFETCHCONTENT_QUIET=OFF
+if [ "$OS_TYPE" == "macos" ]; then
+    BREW_PREFIX=$(brew --prefix 2>/dev/null || echo "/usr/local")
+    cmake .. -DFETCHCONTENT_QUIET=OFF -DCMAKE_PREFIX_PATH="$BREW_PREFIX"
+else
+    cmake .. -DFETCHCONTENT_QUIET=OFF
+fi
 make -j$(nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 2)
 
 echo "[3/4] Instalando librerías globalmente en el sistema..."
+sudo mkdir -p /usr/local/lib /usr/local/include /usr/local/bin /usr/local/share/libgraph3
 EXT="so"
 if [ "$OS_TYPE" == "macos" ]; then EXT="dylib"; fi
 
-sudo cp -RP $(find _deps -name "libSDL3.${EXT}*") /usr/local/lib/ 2>/dev/null || true
-sudo cp -RP $(find _deps -name "libSDL3_ttf.${EXT}*") /usr/local/lib/ 2>/dev/null || true
-sudo cp -RP libgraph3.${EXT} /usr/local/lib/ 2>/dev/null || true
-for hdr in libgraph3.h dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h process.h; do
+sudo cp -RP $(find _deps \( -name "libSDL3.${EXT}*" -o -name "libSDL3.*.${EXT}" \)) /usr/local/lib/ 2>/dev/null || true
+sudo cp -RP $(find _deps \( -name "libSDL3_ttf.${EXT}*" -o -name "libSDL3_ttf.*.${EXT}" \)) /usr/local/lib/ 2>/dev/null || true
+sudo cp -RP libgraph3.${EXT}* /usr/local/lib/ 2>/dev/null || true
+for hdr in libgraph3.h dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h legacy.h process.h; do
     sudo cp "../include/$hdr" /usr/local/include/ 2>/dev/null || true
 done
-for hdr in dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h process.h; do
+for hdr in dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h legacy.h process.h; do
     upper=$(printf '%s' "$hdr" | tr '[:lower:]' '[:upper:]')
-    sudo ln -sf "/usr/local/include/$hdr" "/usr/local/include/$upper" 2>/dev/null || true
+    if [ ! -e "/usr/local/include/$upper" ]; then
+        sudo ln -sf "/usr/local/include/$hdr" "/usr/local/include/$upper" 2>/dev/null || true
+    fi
 done
 sudo cp cgraph-asm /usr/local/bin/cgraph-asm 2>/dev/null || true
 
@@ -73,7 +81,11 @@ else
     if [ "$size" -lt 10000 ]; then
         echo "[ADVERTENCIA] No se pudo descargar la fuente de internet. Usando fuente local del sistema..."
         if [ "$OS_TYPE" == "macos" ]; then
-            sudo cp /System/Library/Fonts/Supplemental/Arial.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null || true
+            if [ -f "/System/Library/Fonts/Supplemental/Arial.ttf" ]; then
+                sudo cp /System/Library/Fonts/Supplemental/Arial.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null || true
+            elif [ -f "/Library/Fonts/Arial.ttf" ]; then
+                sudo cp /Library/Fonts/Arial.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null || true
+            fi
         else
             sudo cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null || true
         fi
@@ -108,48 +120,111 @@ if [ -z "$SRC_FILE" ]; then
 fi
 
 FILENAME=$(basename -- "$SRC_FILE")
+SRC_DIR=$(cd "$(dirname -- "$SRC_FILE")" && pwd)
 EXT="${FILENAME##*.}"
 EXT_LOWER=$(printf '%s' "$EXT" | tr '[:upper:]' '[:lower:]')
 OUTFILE="${FILENAME%.*}"
 
 COMPILER="gcc"
-if [[ "$EXT_LOWER" == "cpp" || "$EXT_LOWER" == "cc" || "$EXT_LOWER" == "cxx" || "$EXT" == "C" || "$(basename "$0")" == "cgraph++" ]]; then
+if [ "$(basename "$0")" = "cgraph++" ]; then
+    COMPILER="g++"
+elif [[ "$EXT_LOWER" == "cpp" || "$EXT_LOWER" == "cc" || "$EXT_LOWER" == "cxx" ]]; then
+    COMPILER="g++"
+elif [ "$EXT" = "C" ] && [ "$LEGACY_MODE" -eq 0 ]; then
     COMPILER="g++"
 fi
 
 LEGACY_FLAGS=()
 if [ "$LEGACY_MODE" -eq 1 ]; then
     LEGACY_FLAGS+=("-DLIBGRAPH3_LEGACY=1" "-Wno-write-strings")
-    if [ "$COMPILER" = "g++" ]; then
-        LEGACY_FLAGS+=("-fpermissive")
+    if "$COMPILER" --version 2>/dev/null | grep -qi clang; then
+        if [ "$COMPILER" = "g++" ]; then
+            LEGACY_FLAGS+=("-Wno-c++11-narrowing" "-Wno-null-conversion")
+        else
+            LEGACY_FLAGS+=("-fcommon" "-Wno-implicit-function-declaration" "-Wno-implicit-int" "-Wno-return-type")
+        fi
+    elif [ "$COMPILER" = "g++" ]; then
+        LEGACY_FLAGS+=("-fpermissive" "-Wno-conversion-null" "-Wno-narrowing")
+    else
+        LEGACY_FLAGS+=("-fcommon" "-Wno-implicit-function-declaration" "-Wno-implicit-int" "-Wno-return-type")
     fi
 fi
 
-TARGET_SRC="$SRC_FILE"
-TMP_SRC=""
-if command -v cgraph-asm >/dev/null 2>&1; then
-    if [ "$LEGACY_MODE" -eq 1 ] || grep -Eq '(^|[^[:alnum:]_])(__|_)?asm[[:space:]]*\{' "$SRC_FILE" 2>/dev/null; then
-        TMP_SRC=$(mktemp "/tmp/cgraph_XXXXXX.${EXT}")
-        if [ "$LEGACY_MODE" -eq 1 ]; then
-            cgraph-asm --legacy "$SRC_FILE" "$TMP_SRC"
-        else
-            cgraph-asm "$SRC_FILE" "$TMP_SRC"
-        fi
-        TARGET_SRC="$TMP_SRC"
-    fi
+TMP_DIR=""
+TMP_COUNT=0
+PREPROC_OUT=""
+CGRAPH_ASM=$(command -v cgraph-asm 2>/dev/null || true)
+if [ -z "$CGRAPH_ASM" ] && [ -x "/usr/local/bin/cgraph-asm" ]; then
+    CGRAPH_ASM="/usr/local/bin/cgraph-asm"
 fi
+
+preprocess_src() {
+    local fpath="$1"
+    local fext="${fpath##*.}"
+    if [ "$COMPILER" = "gcc" ] && [ "$fext" = "C" ]; then
+        fext="c"
+    fi
+    if [ -n "$CGRAPH_ASM" ]; then
+        if [ "$LEGACY_MODE" -eq 1 ] || grep -Eq '(^|[^[:alnum:]_])(__|_)?asm[[:space:]]*\{' "$fpath" 2>/dev/null; then
+            if [ -z "$TMP_DIR" ]; then
+                TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/cgraph.XXXXXX")
+            fi
+            TMP_COUNT=$((TMP_COUNT + 1))
+            local tmpf="$TMP_DIR/src_${TMP_COUNT}.${fext}"
+            if [ "$LEGACY_MODE" -eq 1 ]; then
+                "$CGRAPH_ASM" --legacy "$fpath" "$tmpf"
+            else
+                "$CGRAPH_ASM" "$fpath" "$tmpf"
+            fi
+            PREPROC_OUT="$tmpf"
+            return
+        fi
+    fi
+    PREPROC_OUT="$fpath"
+}
+
+BUILD_ARGS=()
+preprocess_src "$SRC_FILE"
+BUILD_ARGS+=("$PREPROC_OUT" "-I$SRC_DIR")
+
+skip_next=0
+for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
+    if [ "$skip_next" -eq 1 ]; then
+        BUILD_ARGS+=("$arg")
+        skip_next=0
+        continue
+    fi
+    case "$arg" in
+        -o|-I|-L|-l|-isystem|-include)
+            BUILD_ARGS+=("$arg")
+            skip_next=1
+            continue
+            ;;
+    esac
+    if [ -f "$arg" ]; then
+        arg_ext="${arg##*.}"
+        arg_ext_l=$(printf '%s' "$arg_ext" | tr '[:upper:]' '[:lower:]')
+        if [[ "$arg_ext_l" == "c" || "$arg_ext_l" == "cpp" || "$arg_ext_l" == "cc" || "$arg_ext_l" == "cxx" ]]; then
+            arg_dir=$(cd "$(dirname -- "$arg")" && pwd)
+            preprocess_src "$arg"
+            BUILD_ARGS+=("$PREPROC_OUT" "-I$arg_dir")
+            continue
+        fi
+    fi
+    BUILD_ARGS+=("$arg")
+done
 
 echo "Compilando ($COMPILER) $SRC_FILE -> $OUTFILE ..."
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    $COMPILER "$TARGET_SRC" "${LEGACY_FLAGS[@]}" "${EXTRA_ARGS[@]}" -o "$OUTFILE" -I/usr/local/include -L/usr/local/lib -lgraph3 -lm
+    "$COMPILER" "${BUILD_ARGS[@]}" ${LEGACY_FLAGS[@]+"${LEGACY_FLAGS[@]}"} -o "$OUTFILE" -I/usr/local/include -L/usr/local/lib -Wl,-rpath,/usr/local/lib -lgraph3 -lm
     STATUS=$?
 else
-    $COMPILER "$TARGET_SRC" "${LEGACY_FLAGS[@]}" "${EXTRA_ARGS[@]}" -o "$OUTFILE" -lgraph3 -lm
+    "$COMPILER" "${BUILD_ARGS[@]}" ${LEGACY_FLAGS[@]+"${LEGACY_FLAGS[@]}"} -o "$OUTFILE" -lgraph3 -lm
     STATUS=$?
 fi
 
-if [ -n "$TMP_SRC" ]; then
-    rm -f "$TMP_SRC"
+if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
 fi
 exit $STATUS
 EOF

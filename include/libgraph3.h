@@ -260,6 +260,48 @@ void getimage(int left, int top, int right, int bottom, void *bitmap);
 void putimage(int left, int top, void *bitmap, int op);
 void readimagefile(const char *filename, int left, int top, int right, int bottom);
 
+/* Modos para Formatted Field */
+#define LG_FMT_INTEGER 0
+#define LG_FMT_DECIMAL 1
+#define LG_FMT_DATE    2
+#define LG_FMT_UPPER   3
+#define LG_FMT_ALPHA   4
+
+/* Niveles Z estándar para Layered Pane / Internal Frames */
+#define LG_LAYER_DESKTOP 0
+#define LG_LAYER_DEFAULT 100
+#define LG_LAYER_PALETTE 200
+#define LG_LAYER_MODAL   300
+#define LG_LAYER_POPUP   400
+#define LG_LAYER_DRAG    500
+
+typedef struct {
+    const char *label;
+    int depth;
+    int has_children;
+    int expanded;
+} LGTreeNode;
+
+typedef struct {
+    int content_w;
+    int content_h;
+    int scroll_x;
+    int scroll_y;
+} LGScrollPane;
+
+typedef struct {
+    int x, y, w, h;
+    int saved_x, saved_y, saved_w, saved_h;
+    int minimized;
+    int maximized;
+    int closed;
+    int layer;
+    int z_order;
+    int dragging;
+    int drag_dx;
+    int drag_dy;
+} LGInternalFrame;
+
 /* Soporte para Ratón y UI */
 int ismouseclick(void);
 void clearmouseclick(void);
@@ -267,10 +309,39 @@ int ismousedown(void);
 int mousex(void);
 int mousey(void);
 int button(int left, int top, int right, int bottom, const char *text);
+int togglebutton(int left, int top, int right, int bottom, const char *text, int *active);
 int checkbox(int x, int y, const char *text, int *estado);
+int radiobutton(int x, int y, const char *text, int value, int *group_selected);
+int buttongroup(int x, int y, const char *options[], int num_options, int *selected_index, int horizontal);
+void separator(int x, int y, int length, int vertical);
+void panel(int left, int top, int right, int bottom, const char *title);
 void progressbar(int left, int top, int right, int bottom, int porcentaje);
 int slider(int x, int y, int len, const char *text, int *valor);
+int spinner(int x, int y, int width, int *value, int min_val, int max_val, int step);
 int textfield(int x, int y, int width, char *buffer, int max_len, int *is_focused);
+int passwordfield(int x, int y, int width, char *buffer, int max_len, int *is_focused);
+int formattedfield(int x, int y, int width, char *buffer, int max_len, int format_type, int *is_focused);
+int formattedfield_mask(int x, int y, int width, char *buffer, int max_len, const char *mask, int *is_focused);
+int textarea(int left, int top, int right, int bottom, char *buffer, int max_len, int *scroll_y, int *is_focused);
+int listview(int left, int top, int right, int bottom, const char *items[], int num_items, int *selected_index, int *scroll_offset);
+int combobox(int x, int y, int width, const char *items[], int num_items, int *selected_index, int *is_open);
+int toolbar(int x, int y, int width, int height, const char *items[], int num_items);
+int treeview(int left, int top, int right, int bottom, LGTreeNode nodes[], int num_nodes, int *selected_index, int *scroll_offset);
+int scrollbar(int x, int y, int length, int vertical, int *value, int min_val, int max_val, int visible_amount);
+void begin_scrollpane(int left, int top, int right, int bottom, LGScrollPane *pane, int *out_origin_x, int *out_origin_y);
+void end_scrollpane(void);
+void begin_clip_rect(int left, int top, int right, int bottom);
+void end_clip_rect(void);
+int splitpane(int left, int top, int right, int bottom, int vertical_split, float *ratio, int *first_rect4, int *second_rect4);
+void desktoppane(int left, int top, int right, int bottom);
+int internalframe(LGInternalFrame *frame, const char *title, const int bounds_rect4[4], int *client_rect4);
+void layeredpane_begin(int left, int top, int right, int bottom);
+void layeredpane_set_layer(int layer_level);
+int layeredpane_get_layer(void);
+void layeredpane_sort_frames(LGInternalFrame *frames[], int num_frames);
+void layeredpane_end(void);
+void textpane(int left, int top, int right, int bottom, const char *markup_text, int *scroll_y);
+int editorpane(int left, int top, int right, int bottom, char *buffer, int max_len, int *scroll_y, int *cursor_line, int *is_focused);
 int drawtable(int x, int y, int rows, int cols, int cell_w, int cell_h, const char *headers[], const char *data[], int *sel_row, int *sel_col);
 int drawtabs(int x, int y, int total_width, int tab_height, const char *tabs[], int num_tabs, int *active_tab);
 
@@ -382,6 +453,79 @@ inline int textfield(int x, int y, int width, std::string& text, int max_len, bo
     int res = textfield(x, y, width, text, max_len, &tmp);
     if (is_focused) *is_focused = (tmp != 0);
     return res;
+}
+
+inline int togglebutton(int left, int top, int right, int bottom, const char *text, bool *active) {
+    int tmp = (active && *active) ? 1 : 0;
+    int res = togglebutton(left, top, right, bottom, text, &tmp);
+    if (active) *active = (tmp != 0);
+    return res;
+}
+
+inline int togglebutton(int left, int top, int right, int bottom, const std::string& text, int *active) {
+    return togglebutton(left, top, right, bottom, text.c_str(), active);
+}
+
+inline int togglebutton(int left, int top, int right, int bottom, const std::string& text, bool *active) {
+    return togglebutton(left, top, right, bottom, text.c_str(), active);
+}
+
+inline int radiobutton(int x, int y, const std::string& text, int value, int *group_selected) {
+    return radiobutton(x, y, text.c_str(), value, group_selected);
+}
+
+inline void panel(int left, int top, int right, int bottom, const std::string& title) {
+    panel(left, top, right, int(bottom), title.c_str());
+}
+
+inline int passwordfield(int x, int y, int width, char *buffer, int max_len, bool *is_focused) {
+    int tmp = (is_focused && *is_focused) ? 1 : 0;
+    int res = passwordfield(x, y, width, buffer, max_len, &tmp);
+    if (is_focused) *is_focused = (tmp != 0);
+    return res;
+}
+
+inline int passwordfield(int x, int y, int width, std::string& text, int max_len, int *is_focused) {
+    if (max_len <= 1) return 0;
+    std::vector<char> buf(static_cast<std::size_t>(max_len), '\0');
+    std::size_t copy_len = text.size() < static_cast<std::size_t>(max_len - 1) ? text.size() : static_cast<std::size_t>(max_len - 1);
+    for (std::size_t i = 0; i < copy_len; ++i) buf[i] = text[i];
+    int res = passwordfield(x, y, width, &buf[0], max_len, is_focused);
+    text.assign(&buf[0]);
+    return res;
+}
+
+inline int passwordfield(int x, int y, int width, std::string& text, int max_len, bool *is_focused) {
+    int tmp = (is_focused && *is_focused) ? 1 : 0;
+    int res = passwordfield(x, y, width, text, max_len, &tmp);
+    if (is_focused) *is_focused = (tmp != 0);
+    return res;
+}
+
+inline int formattedfield(int x, int y, int width, char *buffer, int max_len, int format_type, bool *is_focused) {
+    int tmp = (is_focused && *is_focused) ? 1 : 0;
+    int res = formattedfield(x, y, width, buffer, max_len, format_type, &tmp);
+    if (is_focused) *is_focused = (tmp != 0);
+    return res;
+}
+
+inline int formattedfield_mask(int x, int y, int width, char *buffer, int max_len, const std::string& mask, int *is_focused) {
+    return formattedfield_mask(x, y, width, buffer, max_len, mask.c_str(), is_focused);
+}
+
+inline int combobox(int x, int y, int width, const char *items[], int num_items, int *selected_index, bool *is_open) {
+    int tmp = (is_open && *is_open) ? 1 : 0;
+    int res = combobox(x, y, width, items, num_items, selected_index, &tmp);
+    if (is_open) *is_open = (tmp != 0);
+    return res;
+}
+
+inline int internalframe(LGInternalFrame *frame, const std::string& title, const int bounds_rect4[4], int *client_rect4) {
+    return internalframe(frame, title.c_str(), bounds_rect4, client_rect4);
+}
+
+inline void textpane(int left, int top, int right, int bottom, const std::string& markup_text, int *scroll_y) {
+    textpane(left, top, right, bottom, markup_text.c_str(), scroll_y);
 }
 
 namespace libgraph3 {

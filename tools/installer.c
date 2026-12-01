@@ -51,7 +51,7 @@ int main() {
         } else if (sistema == 2) {
             system("sudo dnf check-update; sudo dnf groupinstall -y \"Development Tools\" && sudo dnf install -y cmake git");
         } else if (sistema == 3) {
-            system("brew install cmake git");
+            system("brew install cmake git pkg-config freetype harfbuzz");
         }
         printf("----------------------------------------------------\n");
     } else {
@@ -64,7 +64,12 @@ int main() {
     printf("----------------------------------------------------\n");
     
     /* El script crea la carpeta, entra en ella, arranca el parseo visual y compila */
-    int build_status = system("mkdir -p build && cd build && cmake .. -DFETCHCONTENT_QUIET=OFF && make");
+    int build_status;
+    if (sistema == 3) {
+        build_status = system("mkdir -p build && cd build && cmake .. -DFETCHCONTENT_QUIET=OFF -DCMAKE_PREFIX_PATH=\"$(brew --prefix 2>/dev/null || echo /usr/local)\" && make");
+    } else {
+        build_status = system("mkdir -p build && cd build && cmake .. -DFETCHCONTENT_QUIET=OFF && make");
+    }
     printf("----------------------------------------------------\n");
 
     if (build_status != 0) {
@@ -77,24 +82,28 @@ int main() {
     /* 4. ENLAZADO DINÁMICO E INSTALACIÓN SEGÚN ARQUITECTURA */
     printf("\n[3/4] Desplegando binarios en las rutas compartidas del sistema...\n");
     
+    /* Aseguramos directorios destino (especialmente en macOS 12+ Apple Silicon) */
+    system("sudo mkdir -p /usr/local/lib /usr/local/include /usr/local/bin /usr/local/share/libgraph3");
+
     /* Mapeamos la extensión correcta para evitar fallos de linkeo (.so en Linux, .dylib en Mac) */
     const char *ext = (sistema == 3) ? "dylib" : "so";
     char comando[512];
 
-    /* Copiamos los binarios intermedios de SDL3 */
-    sprintf(comando, "sudo cp -RP $(find build/_deps -name 'libSDL3.%s*') /usr/local/lib/ 2>/dev/null", ext);
+    /* Copiamos los binarios intermedios de SDL3 (.so.0 en Linux, .0.dylib en macOS) */
+    sprintf(comando, "sudo cp -RP $(find build/_deps \\( -name 'libSDL3.%s*' -o -name 'libSDL3.*.%s' \\)) /usr/local/lib/ 2>/dev/null", ext, ext);
     system(comando);
 
     /* Copiamos los binarios de fuentes de SDL3_ttf */
-    sprintf(comando, "sudo cp -RP $(find build/_deps -name 'libSDL3_ttf.%s*') /usr/local/lib/ 2>/dev/null", ext);
+    sprintf(comando, "sudo cp -RP $(find build/_deps \\( -name 'libSDL3_ttf.%s*' -o -name 'libSDL3_ttf.*.%s' \\)) /usr/local/lib/ 2>/dev/null", ext, ext);
     system(comando);
 
-    /* Copiamos el archivo compilado final de libgraph3 */
-    sprintf(comando, "sudo cp -RP build/libgraph3.%s /usr/local/lib/ 2>/dev/null", ext);
+    /* Copiamos el archivo compilado final de libgraph3 y cgraph-asm */
+    sprintf(comando, "sudo cp -RP build/libgraph3.%s* /usr/local/lib/ 2>/dev/null", ext);
     system(comando);
+    system("sudo cp build/cgraph-asm /usr/local/bin/cgraph-asm 2>/dev/null");
 
     /* Copiamos las cabeceras públicas */
-    system("sudo cp include/libgraph3.h include/dos.h include/graphics.h include/conio.h include/iostream.h include/fstream.h include/iomanip.h include/alloc.h include/mem.h include/bios.h include/_null.h include/_defs.h include/process.h /usr/local/include/ 2>/dev/null");
+    system("sudo cp include/libgraph3.h include/dos.h include/graphics.h include/conio.h include/iostream.h include/fstream.h include/iomanip.h include/alloc.h include/mem.h include/bios.h include/_null.h include/_defs.h include/legacy.h include/process.h /usr/local/include/ 2>/dev/null");
 
     /* Copiamos la fuente por defecto */
     system("sudo mkdir -p /usr/local/share/libgraph3 && sudo cp assets/font.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null");

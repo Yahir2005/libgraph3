@@ -64,39 +64,102 @@ static int lg_is_modifier_key(SDL_Keycode k) {
     }
 }
 
-static int lg_translate_extended_dos_key(SDL_Keycode k) {
-    switch (k) {
-        case SDLK_UP:       return 72;
-        case SDLK_DOWN:     return 80;
-        case SDLK_LEFT:     return 75;
-        case SDLK_RIGHT:    return 77;
-        case SDLK_HOME:     return 71;
-        case SDLK_END:      return 79;
-        case SDLK_PAGEUP:   return 73;
-        case SDLK_PAGEDOWN: return 81;
-        case SDLK_INSERT:   return 82;
-        case SDLK_DELETE:   return 83;
-        case SDLK_F1:       return 59;
-        case SDLK_F2:       return 60;
-        case SDLK_F3:       return 61;
-        case SDLK_F4:       return 62;
-        case SDLK_F5:       return 63;
-        case SDLK_F6:       return 64;
-        case SDLK_F7:       return 65;
-        case SDLK_F8:       return 66;
-        case SDLK_F9:       return 67;
-        case SDLK_F10:      return 68;
-        case SDLK_F11:      return 133;
-        case SDLK_F12:      return 134;
-        default:            return 0;
+static int lg_lookup_alt_letter_scancode(SDL_Keycode base_key) {
+    static const struct { char ch; int sc; } table[] = {
+        {'q',16},{'w',17},{'e',18},{'r',19},{'t',20},{'y',21},{'u',22},{'i',23},{'o',24},{'p',25},
+        {'a',30},{'s',31},{'d',32},{'f',33},{'g',34},{'h',35},{'j',36},{'k',37},{'l',38},
+        {'z',44},{'x',45},{'c',46},{'v',47},{'b',48},{'n',49},{'m',50},
+        {'1',120},{'2',121},{'3',122},{'4',123},{'5',124},{'6',125},{'7',126},{'8',127},{'9',128},{'0',129}
+    };
+    int lc = (base_key >= 'A' && base_key <= 'Z') ? (int)(base_key - 'A' + 'a') : (int)base_key;
+    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
+        if (table[i].ch == lc) return table[i].sc;
     }
+    return 0;
+}
+
+static int lg_translate_extended_dos_key(const SDL_KeyboardEvent *kev) {
+    SDL_Keycode k = kev->key;
+    SDL_Keymod mod = kev->mod;
+    int shift = (mod & SDL_KMOD_SHIFT) != 0;
+    int ctrl  = (mod & SDL_KMOD_CTRL) != 0;
+    int lalt  = (mod & SDL_KMOD_LALT) != 0;
+    int numlock = (mod & SDL_KMOD_NUM) != 0;
+
+    if ((k == SDLK_TAB || k == SDLK_KP_TAB) && shift && !ctrl && !lalt) {
+        return 15; /* Shift+Tab */
+    }
+
+    if (k >= SDLK_F1 && k <= SDLK_F10) {
+        int idx = (int)(k - SDLK_F1);
+        if (lalt)  return 104 + idx;
+        if (ctrl)  return 94 + idx;
+        if (shift) return 84 + idx;
+        return 59 + idx;
+    }
+    if (k == SDLK_F11 || k == SDLK_F12) {
+        int idx = (k == SDLK_F11) ? 0 : 1;
+        if (lalt)  return 139 + idx;
+        if (ctrl)  return 137 + idx;
+        if (shift) return 135 + idx;
+        return 133 + idx;
+    }
+
+    if (!numlock) {
+        switch (kev->scancode) {
+            case SDL_SCANCODE_KP_8:      return ctrl ? 141 : 72;
+            case SDL_SCANCODE_KP_2:      return ctrl ? 145 : 80;
+            case SDL_SCANCODE_KP_4:      return ctrl ? 115 : 75;
+            case SDL_SCANCODE_KP_6:      return ctrl ? 116 : 77;
+            case SDL_SCANCODE_KP_7:      return ctrl ? 119 : 71;
+            case SDL_SCANCODE_KP_1:      return ctrl ? 117 : 79;
+            case SDL_SCANCODE_KP_9:      return ctrl ? 132 : 73;
+            case SDL_SCANCODE_KP_3:      return ctrl ? 118 : 81;
+            case SDL_SCANCODE_KP_0:      return ctrl ? 146 : 82;
+            case SDL_SCANCODE_KP_PERIOD: return ctrl ? 147 : 83;
+            default: break;
+        }
+    }
+
+    switch (k) {
+        case SDLK_UP:       return ctrl ? 141 : 72;
+        case SDLK_DOWN:     return ctrl ? 145 : 80;
+        case SDLK_LEFT:     return ctrl ? 115 : 75;
+        case SDLK_RIGHT:    return ctrl ? 116 : 77;
+        case SDLK_HOME:     return ctrl ? 119 : 71;
+        case SDLK_END:      return ctrl ? 117 : 79;
+        case SDLK_PAGEUP:   return ctrl ? 132 : 73;
+        case SDLK_PAGEDOWN: return ctrl ? 118 : 81;
+        case SDLK_INSERT:   return ctrl ? 146 : 82;
+        case SDLK_DELETE:   return ctrl ? 147 : 83;
+        default: break;
+    }
+
+    if (lalt && !(mod & SDL_KMOD_RALT)) {
+        int alt_sc = lg_lookup_alt_letter_scancode(k);
+        if (alt_sc != 0) return alt_sc;
+    }
+    return 0;
 }
 
 static int lg_translate_key(const SDL_KeyboardEvent *kev) {
-    SDL_Keycode k = kev->key;
-    if (k == 0 || lg_is_modifier_key(k)) return 0;
+    SDL_Keycode base = kev->key;
+    if (base == 0 || lg_is_modifier_key(base)) return 0;
 
-    switch (k) {
+    switch (kev->scancode) {
+        case SDL_SCANCODE_KP_PLUS:       return '+';
+        case SDL_SCANCODE_KP_MINUS:      return '-';
+        case SDL_SCANCODE_KP_MULTIPLY:   return '*';
+        case SDL_SCANCODE_KP_DIVIDE:     return '/';
+        case SDL_SCANCODE_KP_ENTER:      return 13;
+        case SDL_SCANCODE_KP_EQUALS:     return '=';
+        case SDL_SCANCODE_KP_COMMA:      return ',';
+        case SDL_SCANCODE_KP_LEFTPAREN:  return '(';
+        case SDL_SCANCODE_KP_RIGHTPAREN: return ')';
+        default: break;
+    }
+
+    switch (base) {
         case SDLK_RETURN:
         case SDLK_RETURN2:
         case SDLK_KP_ENTER:     return 13;
@@ -120,7 +183,24 @@ static int lg_translate_key(const SDL_KeyboardEvent *kev) {
         case SDLK_KP_MINUS:     return '-';
         case SDLK_KP_MULTIPLY:  return '*';
         case SDLK_KP_DIVIDE:    return '/';
+        case SDLK_KP_EQUALS:    return '=';
+        case SDLK_KP_COMMA:     return ',';
         default:                break;
+    }
+
+    if ((kev->mod & SDL_KMOD_CTRL) && !(kev->mod & SDL_KMOD_RALT)) {
+        if (base >= 'a' && base <= 'z') return (int)(base - 'a' + 1);
+        if (base >= 'A' && base <= 'Z') return (int)(base - 'A' + 1);
+        if (base == '[')  return 27;
+        if (base == '\\') return 28;
+        if (base == ']')  return 29;
+    }
+
+    /* Consultar el mapa de teclado actual aplicando Shift, AltGr y CapsLock */
+    SDL_Keycode k = base;
+    if (kev->scancode != SDL_SCANCODE_UNKNOWN) {
+        SDL_Keycode mapped = SDL_GetKeyFromScancode(kev->scancode, kev->mod, false);
+        if (mapped != 0) k = mapped;
     }
 
     if (k >= 'a' && k <= 'z') {
@@ -130,6 +210,10 @@ static int lg_translate_key(const SDL_KeyboardEvent *kev) {
             return (int)(k - 'a' + 'A');
         }
         return (int)k;
+    }
+
+    if ((k & SDLK_SCANCODE_MASK) || k > 255) {
+        return 0;
     }
 
     return (int)k;
@@ -144,7 +228,7 @@ void lg_procesar_eventos(void) {
         if (event.type == SDL_EVENT_QUIT) {
             lg_push_key(27); /* ESC */
         } else if (event.type == SDL_EVENT_KEY_DOWN) {
-            int ext = lg_translate_extended_dos_key(event.key.key);
+            int ext = lg_translate_extended_dos_key(&event.key);
             if (ext != 0) {
                 lg_push_key(LG_EXT_KEY_PREFIX);
                 lg_push_key(ext);
@@ -157,6 +241,10 @@ void lg_procesar_eventos(void) {
         } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             lg_mouse_x = (int)event.button.x;
             lg_mouse_y = (int)event.button.y;
+            lg_click_x = lg_mouse_x;
+            lg_click_y = lg_mouse_y;
+            lg_frame_has_click = 1;
+            lg_click_age = 0;
             lg_mouse_clicked = 1;
             lg_mouse_down = 1;
         } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -170,8 +258,9 @@ void lg_procesar_eventos(void) {
 }
 
 int lg_pop_key_for_text(void) {
+    lg_procesar_eventos();
     lg_sync_key_buffer();
-    if (lg_key_buffer == 0 || lg_key_buffer == 27) {
+    if (lg_key_buffer == 0 || lg_key_buffer == 27 || lg_key_buffer == 9 || lg_key_buffer == 13) {
         return 0;
     }
     if (lg_key_buffer == LG_EXT_KEY_PREFIX) {
@@ -186,6 +275,31 @@ int lg_pop_key_for_text(void) {
     int key = lg_key_buffer;
     lg_key_buffer = 0;
     lg_sync_key_buffer();
+    return key;
+}
+
+int lg_pop_key_for_multiline(int capture_tab) {
+    lg_procesar_eventos();
+    lg_sync_key_buffer();
+    if (lg_key_buffer == 0 || lg_key_buffer == 27) {
+        return 0;
+    }
+    if (!capture_tab && lg_key_buffer == 9) {
+        return 0;
+    }
+    if (lg_key_buffer == LG_EXT_KEY_PREFIX) {
+        lg_key_buffer = 0;
+        lg_sync_key_buffer();
+        if (lg_key_buffer != 0) {
+            lg_key_buffer = 0;
+            lg_sync_key_buffer();
+        }
+        return 0;
+    }
+    int key = lg_key_buffer;
+    lg_key_buffer = 0;
+    lg_sync_key_buffer();
+    if (key == 13) return '\n';
     return key;
 }
 

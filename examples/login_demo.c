@@ -13,11 +13,6 @@ int main(void) {
     int color_mensaje = LIGHTGRAY;
 
     while (1) {
-        if (kbhit()) {
-            int k = getch();
-            if (k == 27) break;
-        }
-
         setbkcolor(COLOR(30, 34, 42));
         cleardevice();
 
@@ -35,9 +30,23 @@ int main(void) {
 
         setcolor(LIGHTGRAY);
         outtextxy(70, 170, "Contrasena:");
-        textfield(70, 195, 360, clave, sizeof(clave), &foco_clave);
+        passwordfield(70, 195, 360, clave, sizeof(clave), &foco_clave);
 
-        if (button(170, 245, 330, 285, "Iniciar Sesion")) {
+        int intentar_login = button(170, 245, 330, 285, "Iniciar Sesion");
+
+        if (kbhit()) {
+            int k = getch();
+            if (k == 27) {
+                break;
+            } else if (k == 9) { /* Tab alterna foco entre Usuario y Contrasena */
+                foco_usuario = !foco_usuario;
+                foco_clave = !foco_usuario;
+            } else if (k == 13) { /* Enter envia el formulario */
+                intentar_login = 1;
+            }
+        }
+
+        if (intentar_login) {
             if (strcmp(usuario, "admin") == 0 && strcmp(clave, "1234") == 0) {
                 snprintf(mensaje, sizeof(mensaje), "Bienvenido, %s!", usuario);
                 color_mensaje = LIGHTGREEN;

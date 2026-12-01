@@ -52,10 +52,10 @@ cgraph mi_programa.c
 # Para proyectos en C++ (autodetecta .cpp/.cc/.cxx/.C o usa cgraph++):
 cgraph mi_programa.cpp
 
-# Compilar códigos clásicos de MS-DOS / Turbo C++ con soporte --legacy:
+# Compilar códigos clásicos de MS-DOS / Turbo C++ con modo --legacy:
 cgraph --legacy mi_codigo_turboc.cpp
 ```
-*Esto autocompletará el enlace y te entregará inmediatamente tu archivo ejecutable `./mi_programa`. La bandera `--legacy` define `LIBGRAPH3_LEGACY=1`, habilita `-Wno-write-strings` (y `-fpermissive` en C++) y ejecuta `cgraph-asm --legacy` dejando listo el pre-traductor para futuras transformaciones heredadas.*
+*Esto autocompletará el enlace y te entregará inmediatamente tu archivo ejecutable `./mi_programa`. La bandera `--legacy` activa el pre-procesado de compatibilidad en `cgraph-asm --legacy` (`<legacy.h>`, resolución de `#include` insensible a mayúsculas/minúsculas y rutas con `\`, conversión de `void main()` / `main()` sin tipo a `int main()`, `const X = ...` a `const int X = ...`, bloques `asm {}`, `gets()`, `randomize()`/`random()`), trata extensiones `.C` como C, pasa `-I` al directorio fuente y habilita `-DLIBGRAPH3_LEGACY=1 -Wno-write-strings` (más `-fcommon -Wno-implicit-function-declaration -Wno-implicit-int -Wno-return-type` en C, y `-fpermissive -Wno-conversion-null -Wno-narrowing` en C++).*
 
 ### Soporte Nativo para C++
 Al incluir `<libgraph3.h>` desde C++, además de la API clásica en `extern "C"`, dispones automáticamente de:
@@ -71,7 +71,7 @@ Incluyendo las cabeceras clásicas puedes compilar código heredado de Turbo C /
   * `<conio.h>`: `getch`, `getche`, `kbhit`, `ungetch`, `clrscr`, `clreol`, `gotoxy`, `wherex`, `wherey`, `textcolor`, `textbackground`, `textattr`, `highvideo`, `lowvideo`, `normvideo`, `_setcursortype`, `window`, `gettextinfo`, `putch`, `cputs`, `cprintf`.
   * `<dos.h>`: `int86`, `int86x`, `geninterrupt`, `union REGS`, `struct SREGS`, `pokeb`/`poke`/`peekb`/`peek`, `getdate`, `gettime`, `sleep`, `delay`, `sound`/`nosound`, `randomize`/`random`, `itoa`, puertos E/S (`inportb`/`outportb`/`inport`/`outport`/`inp`/`outp`, con emulación de VSync en `0x3DA`) e intérprete de bloques `asm {}` (`INT 10h`, `INT 16h`, `INT 21h`, `INT 33h`, memoria VGA `0xA000` / texto `0xB800`).
   * `<bios.h>`: `bioskey` y `_bios_keybrd` (`_KEYBRD_READ`, `_KEYBRD_READY`, `_KEYBRD_SHIFTSTATUS`, `_NKEYBRD_*`).
-  * `<alloc.h>`, `<mem.h>`, `<iomanip.h>`, `<iostream.h>`, `<fstream.h>`, `<process.h>`, `<_null.h>`, `<_defs.h>`: compatibilidad con memoria lejana (`far`/`near`/`huge`/`_Cdecl`, `farmalloc`/`farfree`/`coreleft`/`farcoreleft`), bloques de memoria (`movmem`/`setmem`) y cabeceras pre-estándar C++.
+  * `<alloc.h>`, `<mem.h>`, `<iomanip.h>`, `<iostream.h>`, `<fstream.h>`, `<process.h>`, `<_null.h>`, `<_defs.h>`, `<legacy.h>`: compatibilidad con memoria lejana (`far`/`near`/`huge`/`_Cdecl`, `farmalloc`/`farfree`/`coreleft`/`farcoreleft`), bloques de memoria (`movmem`/`setmem`), utilidades heredadas (`gets`, `randomize`, `random`, `itoa`) y cabeceras pre-estándar C++ sin contaminar el espacio global con símbolos de STL como `copy` o `left`.
 * **Con `cgraph`:** Soporta bloques literales `asm { mov ah, 0Ch ... int 10h }` mediante el pre-traductor automático `cgraph-asm` (`cgraph-asm [--legacy] <entrada> <salida>`).
 * **Con `gcc`/`g++` directo:** Usa la macro `ASM( ... )` o `dos_asm("...")` (consulta [examples/dos_asm_demo.c](examples/dos_asm_demo.c)).
 
@@ -166,11 +166,37 @@ int main() {
 * `putimage(int left, int top, void *bitmap, int op)` (`COPY_PUT`, `XOR_PUT`, `OR_PUT`, `AND_PUT`, `NOT_PUT`)
 * `readimagefile(const char *filename, int left, int top, int right, int bottom)` *(soporta separadores `/` y `\`)*
 
-**Controles de Interfaz de Usuario (UI):**
-* `button(left, top, right, bottom, text)`
-* `checkbox(x, y, text, &estado)`
-* `slider(x, y, len, text, &valor)`
-* `progressbar(left, top, right, bottom, porcentaje)`
-* `inputdialog_int(prompt)`
-* `drawtable(x, y, rows, cols, w, h, headers, data, &sel_row, &sel_col)`
-* `drawtabs(x, y, total_width, tab_height, tabs, num_tabs, &active_tab)`
+**Controles y Contenedores de Interfaz de Usuario (UI estilo Swing):**
+* **Botones y Selección Simple:**
+  * `button(left, top, right, bottom, text)`
+  * `togglebutton(left, top, right, bottom, text, &active)`
+  * `checkbox(x, y, text, &estado)`
+  * `radiobutton(x, y, text, value, &group_selected)`
+  * `buttongroup(x, y, options, num_options, &selected_index, horizontal)`
+  * `toolbar(x, y, width, height, items, num_items)` *(usa `"|"` o `"-"` para separadores integrados)*
+* **Entradas de Texto y Valores:**
+  * `textfield(x, y, width, buffer, max_len, &is_focused)`
+  * `passwordfield(x, y, width, buffer, max_len, &is_focused)`
+  * `formattedfield(x, y, width, buffer, max_len, format_type, &is_focused)` (`LG_FMT_INTEGER`, `LG_FMT_DECIMAL`, `LG_FMT_DATE`, `LG_FMT_UPPER`, `LG_FMT_ALPHA`)
+  * `formattedfield_mask(x, y, width, buffer, max_len, mask, &is_focused)` (`#` dígito, `A`/`U` letra, `*` alfanumérico)
+  * `spinner(x, y, width, &value, min_val, max_val, step)`
+  * `slider(x, y, len, text, &valor)`
+  * `progressbar(left, top, right, bottom, porcentaje)`
+  * `inputdialog_int(prompt)`
+* ** Áreas de Texto y Editores:**
+  * `textarea(left, top, right, bottom, buffer, max_len, &scroll_y, &is_focused)`
+  * `textpane(left, top, right, bottom, markup_text, &scroll_y)` *(soporta `# Título`, `- lista`, `<b>...</b>`, `[red]`/`[blue]`/`[green]`/`[gray]`)*
+  * `editorpane(left, top, right, bottom, buffer, max_len, &scroll_y, &cursor_line, &is_focused)` *(numeración de líneas y resaltado C/C++)*
+* **Listas, Tablas y Árboles:**
+  * `combobox(x, y, width, items, num_items, &selected_index, &is_open)`
+  * `listview(left, top, right, bottom, items, num_items, &selected_index, &scroll_offset)`
+  * `treeview(left, top, right, bottom, nodes, num_nodes, &selected_index, &scroll_offset)` (`LGTreeNode`)
+  * `drawtable(x, y, rows, cols, w, h, headers, data, &sel_row, &sel_col)`
+* **Contenedores, Paneles y Ventanas Internas (MDI):**
+  * `panel(left, top, right, bottom, title)` y `separator(x, y, length, vertical)`
+  * `drawtabs(x, y, total_width, tab_height, tabs, num_tabs, &active_tab)`
+  * `scrollbar(x, y, length, vertical, &value, min_val, max_val, visible_amount)`
+  * `begin_scrollpane(left, top, right, bottom, &pane, &origin_x, &origin_y)` / `end_scrollpane()` (`LGScrollPane`)
+  * `splitpane(left, top, right, bottom, vertical_split, &ratio, first_rect4, second_rect4)`
+  * `desktoppane(left, top, right, bottom)` y `internalframe(&frame, title, bounds_rect4, client_rect4)` (`LGInternalFrame`)
+  * `layeredpane_begin(...)`, `layeredpane_set_layer(...)`, `layeredpane_sort_frames(...)`, `layeredpane_end()` (`LG_LAYER_*`)

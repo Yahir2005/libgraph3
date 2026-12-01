@@ -81,11 +81,13 @@ void settextstyle(int font, int direction, int charsize) {
 
     int size = 18;
     if (font == DEFAULT_FONT) {
-        /* Escala estándar de libgraph3 para mantener compatibilidad con ejemplos modernos */
+        /* 9px en modo initgraph/DOS (equivalente al 8x8 clásico) o 12px en initwindow moderno */
+        int base_unit = lg_bgi_compat_mode ? 9 : 12;
         if (eff_size <= 6) {
-            size = eff_size * 12;
+            size = eff_size * base_unit;
         } else {
-            int scaled = 72 + (eff_size - 6) * 4;
+            int base_max = 6 * base_unit;
+            int scaled = base_max + (eff_size - 6) * 4;
             size = (scaled > 96) ? 96 : scaled;
         }
     } else if (font == SMALL_FONT) {

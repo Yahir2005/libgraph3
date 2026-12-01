@@ -4,8 +4,11 @@
 /* Cabecera puente de compatibilidad para códigos Turbo C++ (#include <fstream.h>) */
 #ifdef __cplusplus
 #include <fstream>
-#include <iostream>
-using namespace std;
+#include "iostream.h"
+using std::ifstream;
+using std::ofstream;
+using std::fstream;
+using std::filebuf;
 #else
 #include <stdio.h>
 #endif

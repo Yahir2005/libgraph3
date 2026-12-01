@@ -4,7 +4,10 @@
 #include "bios.h"
 #include "internal.h"
 #include <ctype.h>
+#include <dlfcn.h>
+#include <pthread.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,6 +101,14 @@ static int ci_starts_with(const char *s, const char *prefix) {
  * ============================================================================ */
 
 static void dos_draw_char(char c, int color, int use_color) {
+    if (!lg_window) {
+        if (c == '\r' || c == '\n' || c == '\b' || (unsigned char)c >= 32) {
+            putchar(c);
+            fflush(stdout);
+        }
+        return;
+    }
+
     int old_color = lg_current_color;
     int old_horiz = lg_current_text_horiz;
     int old_vert = lg_current_text_vert;
@@ -188,8 +199,244 @@ unsigned short peek(unsigned short segment, unsigned short offset) {
            ((unsigned short)peekb(segment, (unsigned short)(offset + 1)) << 8);
 }
 
-void sound(unsigned int frequency) { (void)frequency; }
-void nosound(void) {}
+/* ============================================================================
+ * Emulación de PC Speaker (sound / nosound) vía PulseAudio Simple (dlopen)
+ * ============================================================================ */
+
+#define LG_SOUND_RATE 44100
+#define LG_SOUND_CHUNK 256
+#define LG_PA_SAMPLE_S16LE 3
+#define LG_PA_STREAM_PLAYBACK 1
+
+typedef struct {
+    int format;
+    uint32_t rate;
+    uint8_t channels;
+} lg_pa_sample_spec;
+
+typedef struct {
+    uint32_t maxlength;
+    uint32_t tlength;
+    uint32_t prebuf;
+    uint32_t minreq;
+    uint32_t fragsize;
+} lg_pa_buffer_attr;
+
+typedef void *(*lg_pa_simple_new_fn)(const char *, const char *, int, const char *, const char *,
+                                      const lg_pa_sample_spec *, const void *,
+                                      const lg_pa_buffer_attr *, int *);
+typedef int (*lg_pa_simple_write_fn)(void *, const void *, size_t, int *);
+typedef int (*lg_pa_simple_flush_fn)(void *, int *);
+typedef void (*lg_pa_simple_free_fn)(void *);
+
+static pthread_mutex_t lg_sound_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t lg_sound_cond = PTHREAD_COND_INITIALIZER;
+static pthread_t lg_sound_thread;
+static int lg_sound_init_done = 0;
+static int lg_sound_available = 0;
+static int lg_sound_running = 0;
+static unsigned int lg_sound_freq = 0;
+static SDL_AudioStream *lg_sdl_stream = NULL;
+static double lg_sdl_phase = 0.0;
+static void *lg_pa_lib = NULL;
+static void *lg_pa_stream = NULL;
+static lg_pa_simple_write_fn lg_pa_write = NULL;
+static lg_pa_simple_flush_fn lg_pa_flush = NULL;
+static lg_pa_simple_free_fn lg_pa_free = NULL;
+
+static void SDLCALL lg_sdl_audio_cb(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount) {
+    (void)userdata;
+    (void)total_amount;
+    if (additional_amount <= 0) return;
+
+    pthread_mutex_lock(&lg_sound_mutex);
+    unsigned int freq = lg_sound_freq;
+    pthread_mutex_unlock(&lg_sound_mutex);
+
+    int samples = additional_amount / (int)sizeof(int16_t);
+    if (samples <= 0) return;
+
+    int16_t buf[512];
+    while (samples > 0) {
+        int chunk = (samples > 512) ? 512 : samples;
+        if (freq == 0) {
+            memset(buf, 0, (size_t)chunk * sizeof(int16_t));
+        } else {
+            double step = (double)freq / (double)LG_SOUND_RATE;
+            for (int i = 0; i < chunk; i++) {
+                buf[i] = (lg_sdl_phase < 0.5) ? (int16_t)3200 : (int16_t)-3200;
+                lg_sdl_phase += step;
+                if (lg_sdl_phase >= 1.0) lg_sdl_phase -= (double)((int)lg_sdl_phase);
+            }
+        }
+        SDL_PutAudioStreamData(stream, buf, chunk * (int)sizeof(int16_t));
+        samples -= chunk;
+    }
+}
+
+static void *lg_sound_worker(void *arg) {
+    (void)arg;
+    int16_t buf[LG_SOUND_CHUNK];
+    double phase = 0.0;
+    int was_playing = 0;
+
+    while (1) {
+        pthread_mutex_lock(&lg_sound_mutex);
+        while (lg_sound_running && lg_sound_freq == 0) {
+            if (was_playing && lg_pa_stream && lg_pa_flush) {
+                int err = 0;
+                lg_pa_flush(lg_pa_stream, &err);
+                was_playing = 0;
+            }
+            pthread_cond_wait(&lg_sound_cond, &lg_sound_mutex);
+        }
+        if (!lg_sound_running) {
+            pthread_mutex_unlock(&lg_sound_mutex);
+            break;
+        }
+        unsigned int freq = lg_sound_freq;
+        pthread_mutex_unlock(&lg_sound_mutex);
+
+        double step = (double)freq / (double)LG_SOUND_RATE;
+        for (int i = 0; i < LG_SOUND_CHUNK; i++) {
+            buf[i] = (phase < 0.5) ? (int16_t)3200 : (int16_t)-3200;
+            phase += step;
+            if (phase >= 1.0) phase -= (double)((int)phase);
+        }
+        if (lg_pa_stream && lg_pa_write) {
+            int err = 0;
+            lg_pa_write(lg_pa_stream, buf, sizeof(buf), &err);
+            was_playing = 1;
+        }
+    }
+    return NULL;
+}
+
+void lg_sound_on_closegraph(void) {
+    pthread_mutex_lock(&lg_sound_mutex);
+    lg_sound_freq = 0;
+    SDL_AudioStream *s = lg_sdl_stream;
+    lg_sdl_stream = NULL;
+    if (s) {
+        lg_sound_init_done = 0;
+        lg_sound_available = 0;
+    }
+    pthread_cond_signal(&lg_sound_cond);
+    pthread_mutex_unlock(&lg_sound_mutex);
+
+    if (s) {
+        SDL_DestroyAudioStream(s);
+    }
+}
+
+static void lg_sound_shutdown(void) {
+    lg_sound_on_closegraph();
+
+    pthread_mutex_lock(&lg_sound_mutex);
+    int was_running = lg_sound_running;
+    lg_sound_freq = 0;
+    lg_sound_running = 0;
+    pthread_cond_broadcast(&lg_sound_cond);
+    pthread_mutex_unlock(&lg_sound_mutex);
+
+    if (was_running) {
+        pthread_join(lg_sound_thread, NULL);
+    }
+    if (lg_pa_stream && lg_pa_free) {
+        lg_pa_free(lg_pa_stream);
+        lg_pa_stream = NULL;
+    }
+    if (lg_pa_lib) {
+        dlclose(lg_pa_lib);
+        lg_pa_lib = NULL;
+    }
+}
+
+static int lg_sound_atexit_registered = 0;
+
+static int lg_sound_ensure_init(void) {
+    if (lg_sound_init_done) return lg_sound_available;
+    lg_sound_init_done = 1;
+
+    /* 1. Intentar backend nativo de SDL3 (CoreAudio en macOS 12+, PipeWire/ALSA si está compilado) */
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        const char *drv = SDL_GetCurrentAudioDriver();
+        if (drv && strcmp(drv, "dummy") != 0 && strcmp(drv, "disk") != 0) {
+            SDL_AudioSpec spec = { SDL_AUDIO_S16, 1, LG_SOUND_RATE };
+            lg_sdl_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, lg_sdl_audio_cb, NULL);
+            if (lg_sdl_stream) {
+                SDL_ResumeAudioStreamDevice(lg_sdl_stream);
+                if (!lg_sound_atexit_registered) {
+                    atexit(lg_sound_shutdown);
+                    lg_sound_atexit_registered = 1;
+                }
+                lg_sound_available = 1;
+                return 1;
+            }
+        }
+    }
+
+    /* 2. Respaldo en Linux vía PulseAudio Simple cuando SDL3 se compiló sin cabeceras de audio */
+    lg_pa_lib = dlopen("libpulse-simple.so.0", RTLD_LAZY);
+    if (!lg_pa_lib) lg_pa_lib = dlopen("libpulse-simple.so", RTLD_LAZY);
+    if (!lg_pa_lib) return 0;
+
+    lg_pa_simple_new_fn pa_new = (lg_pa_simple_new_fn)dlsym(lg_pa_lib, "pa_simple_new");
+    lg_pa_write = (lg_pa_simple_write_fn)dlsym(lg_pa_lib, "pa_simple_write");
+    lg_pa_flush = (lg_pa_simple_flush_fn)dlsym(lg_pa_lib, "pa_simple_flush");
+    lg_pa_free = (lg_pa_simple_free_fn)dlsym(lg_pa_lib, "pa_simple_free");
+    if (!pa_new || !lg_pa_write || !lg_pa_free) {
+        dlclose(lg_pa_lib);
+        lg_pa_lib = NULL;
+        return 0;
+    }
+
+    lg_pa_sample_spec ss = { LG_PA_SAMPLE_S16LE, LG_SOUND_RATE, 1 };
+    lg_pa_buffer_attr attr = { 4096u, 2048u, 512u, 512u, (uint32_t)-1 };
+    int err = 0;
+    lg_pa_stream = pa_new(NULL, "libgraph3", LG_PA_STREAM_PLAYBACK, NULL, "PC Speaker", &ss, NULL, &attr, &err);
+    if (!lg_pa_stream) {
+        dlclose(lg_pa_lib);
+        lg_pa_lib = NULL;
+        return 0;
+    }
+
+    lg_sound_running = 1;
+    if (pthread_create(&lg_sound_thread, NULL, lg_sound_worker, NULL) != 0) {
+        lg_sound_running = 0;
+        lg_pa_free(lg_pa_stream);
+        lg_pa_stream = NULL;
+        dlclose(lg_pa_lib);
+        lg_pa_lib = NULL;
+        return 0;
+    }
+    if (!lg_sound_atexit_registered) {
+        atexit(lg_sound_shutdown);
+        lg_sound_atexit_registered = 1;
+    }
+    lg_sound_available = 1;
+    return 1;
+}
+
+void sound(unsigned int frequency) {
+    if (frequency < 20u || frequency > 20000u) {
+        nosound();
+        return;
+    }
+    pthread_mutex_lock(&lg_sound_mutex);
+    if (lg_sound_ensure_init()) {
+        lg_sound_freq = frequency;
+        pthread_cond_signal(&lg_sound_cond);
+    }
+    pthread_mutex_unlock(&lg_sound_mutex);
+}
+
+void nosound(void) {
+    pthread_mutex_lock(&lg_sound_mutex);
+    lg_sound_freq = 0;
+    pthread_cond_signal(&lg_sound_cond);
+    pthread_mutex_unlock(&lg_sound_mutex);
+}
 
 char *itoa(int value, char *str, int base) {
     if (!str || base < 2 || base > 36) return str;
@@ -230,6 +477,16 @@ void dos_sleep(unsigned int seconds) {
     }
 }
 
+char *dos_gets(char *str) {
+    if (!str) return NULL;
+    if (!fgets(str, 1024, stdin)) return NULL;
+    size_t len = strlen(str);
+    while (len > 0 && (str[len - 1] == '\n' || str[len - 1] == '\r')) {
+        str[--len] = '\0';
+    }
+    return str;
+}
+
 void dos_randomize(void) {
     srand((unsigned int)time(NULL));
 }
@@ -242,29 +499,50 @@ static int mouse_bounds_set_x = 0;
 static int mouse_bounds_set_y = 0;
 static int mouse_min_x = 0, mouse_max_x = 639;
 static int mouse_min_y = 0, mouse_max_y = 479;
+static int vm_in_graphics_mode = 0;
 
 static void dos_apply_video_mode(unsigned char mode) {
     vm_cursor_row = 0;
     vm_cursor_col = 0;
     switch (mode) {
         case 0x00: case 0x01:
+        case 0x02: case 0x03:
+        case 0x07:
+            if (lg_window && vm_in_graphics_mode) {
+                closegraph();
+            }
+            vm_in_graphics_mode = 0;
+            if (!lg_window) {
+                printf("\033[2J\033[H");
+                fflush(stdout);
+            }
+            break;
         case 0x04: case 0x05:
         case 0x0D: case 0x13:
             memset(vm_vga_mem, 0, sizeof(vm_vga_mem));
+            lg_bgi_compat_mode = 1;
+            vm_in_graphics_mode = 1;
             lg_set_resolution(320, 200);
             break;
         case 0x06: case 0x0E:
+            lg_bgi_compat_mode = 1;
+            vm_in_graphics_mode = 1;
             lg_set_resolution(640, 200);
             break;
         case 0x0F: case 0x10:
+            lg_bgi_compat_mode = 1;
+            vm_in_graphics_mode = 1;
             lg_set_resolution(640, 350);
             break;
         case 0x6A:
+            lg_bgi_compat_mode = 1;
+            vm_in_graphics_mode = 1;
             lg_set_resolution(800, 600);
             break;
-        case 0x02: case 0x03: case 0x07:
         case 0x11: case 0x12:
         default:
+            lg_bgi_compat_mode = 1;
+            vm_in_graphics_mode = 1;
             lg_set_resolution(640, 480);
             break;
     }
@@ -274,6 +552,8 @@ static void dos_apply_vesa_mode(unsigned short vesa_mode) {
     unsigned short m = vesa_mode & 0x01FF;
     vm_cursor_row = 0;
     vm_cursor_col = 0;
+    lg_bgi_compat_mode = 1;
+    vm_in_graphics_mode = 1;
     switch (m) {
         case 0x100: lg_set_resolution(640, 400); break;
         case 0x101: lg_set_resolution(640, 480); break;
@@ -715,9 +995,15 @@ static int write_operand(const char *dst, unsigned short val) {
 static int next_asm_token(const char **cursor, char *out, size_t out_cap) {
     const char *p = *cursor;
     while (*p) {
-        while (*p && (isspace((unsigned char)*p) || *p == ',')) p++;
-        if (*p == ';') {
+        while (*p && (isspace((unsigned char)*p) || *p == ',' || *p == ';')) p++;
+        if (*p == '/' && p[1] == '/') {
             while (*p && *p != '\n') p++;
+            continue;
+        }
+        if (*p == '/' && p[1] == '*') {
+            p += 2;
+            while (*p && !(*p == '*' && p[1] == '/')) p++;
+            if (*p) p += 2;
             continue;
         }
         break;

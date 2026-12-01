@@ -45,6 +45,7 @@ extern int lg_current_text_size;
 extern int lg_current_font;
 extern int lg_current_text_dir;
 extern int lg_current_charsize;
+extern int lg_bgi_compat_mode;
 
 /* Estado de entrada (teclado y ratón) */
 extern int lg_key_buffer;
@@ -52,6 +53,10 @@ extern int lg_mouse_x;
 extern int lg_mouse_y;
 extern int lg_mouse_clicked;
 extern int lg_mouse_down;
+extern int lg_click_x;
+extern int lg_click_y;
+extern int lg_frame_has_click;
+extern int lg_click_age;
 
 /* Funciones internas compartidas */
 BGIColor lg_resolve_color(int color_code);
@@ -60,10 +65,16 @@ void lg_update_screen(void);
 void lg_procesar_eventos(void);
 void lg_set_resolution(int width, int height);
 int lg_pop_key_for_text(void);
+int lg_pop_key_for_multiline(int capture_tab);
 void lg_ungetch_key(int key);
+void lg_sound_on_closegraph(void);
 
-/* Helpers compartidos para aislamiento de estado en widgets UI */
+/* Helpers compartidos para aislamiento de estado y dibujo en widgets UI */
 void lg_ui_save_state(LGUIState *state, float ui_font_size);
 void lg_ui_restore_state(const LGUIState *state);
+void lg_ui_bevel_rect(int left, int top, int right, int bottom, int fill_col, int sunken);
+int lg_ui_point_in_rect(int px, int py, int left, int top, int right, int bottom);
+int lg_ui_consume_click_in_rect(int left, int top, int right, int bottom);
+int lg_ui_frame_click(int *out_x, int *out_y);
 
 #endif
