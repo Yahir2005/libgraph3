@@ -1,6 +1,20 @@
 #!/bin/bash
 set -e
 
+CEF_ROOT_ARG="${CEF_ROOT:-${LIBGRAPH3_CEF_ROOT:-}}"
+ENABLE_CEF=0
+for arg in "$@"; do
+    case "$arg" in
+        --with-cef=*)
+            CEF_ROOT_ARG="${arg#*=}"
+            ENABLE_CEF=1
+            ;;
+        --with-cef)
+            ENABLE_CEF=1
+            ;;
+    esac
+done
+
 echo "===================================================="
 echo "   Instalador Inteligente de libgraph3 (Bash)       "
 echo "===================================================="
@@ -34,17 +48,27 @@ else
     echo "[1/4] Saltando instalación de dependencias."
 fi
 
-echo "[2/4] Compilando libgraph3..."
+echo "[2/5] Compilando libgraph3..."
 mkdir -p build && cd build
+CMAKE_EXTRA_ARGS=("-DFETCHCONTENT_QUIET=OFF")
 if [ "$OS_TYPE" == "macos" ]; then
     BREW_PREFIX=$(brew --prefix 2>/dev/null || echo "/usr/local")
-    cmake .. -DFETCHCONTENT_QUIET=OFF -DCMAKE_PREFIX_PATH="$BREW_PREFIX"
-else
-    cmake .. -DFETCHCONTENT_QUIET=OFF
+    CMAKE_EXTRA_ARGS+=("-DCMAKE_PREFIX_PATH=$BREW_PREFIX")
 fi
+if [ "$ENABLE_CEF" -eq 1 ]; then
+    if [ -z "$CEF_ROOT_ARG" ] || [ ! -d "$CEF_ROOT_ARG" ]; then
+        echo "[ERROR] --with-cef requiere CEF_ROOT apuntando a una distribucion binaria de CEF."
+        exit 1
+    fi
+    echo "[INFO] Activando plugin opcional CEF OSR (libgraph3_web) desde: $CEF_ROOT_ARG"
+    CMAKE_EXTRA_ARGS+=("-DLIBGRAPH3_ENABLE_WEBUI=ON" "-DCEF_ROOT=$CEF_ROOT_ARG")
+else
+    CMAKE_EXTRA_ARGS+=("-DLIBGRAPH3_ENABLE_WEBUI=OFF")
+fi
+cmake .. "${CMAKE_EXTRA_ARGS[@]}"
 make -j$(nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 2)
 
-echo "[3/4] Instalando librerías globalmente en el sistema..."
+echo "[3/5] Instalando librerías globalmente en el sistema..."
 sudo mkdir -p /usr/local/lib /usr/local/include /usr/local/bin /usr/local/share/libgraph3
 EXT="so"
 if [ "$OS_TYPE" == "macos" ]; then EXT="dylib"; fi
@@ -52,7 +76,26 @@ if [ "$OS_TYPE" == "macos" ]; then EXT="dylib"; fi
 sudo cp -RP $(find _deps \( -name "libSDL3.${EXT}*" -o -name "libSDL3.*.${EXT}" \)) /usr/local/lib/ 2>/dev/null || true
 sudo cp -RP $(find _deps \( -name "libSDL3_ttf.${EXT}*" -o -name "libSDL3_ttf.*.${EXT}" \)) /usr/local/lib/ 2>/dev/null || true
 sudo cp -RP libgraph3.${EXT}* /usr/local/lib/ 2>/dev/null || true
-for hdr in libgraph3.h dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h legacy.h process.h; do
+
+# Plugin opcional CEF OSR (Opción A: libgraph3_web + helper + runtime CEF)
+if ls libgraph3_web.${EXT}* >/dev/null 2>&1; then
+    echo "[INFO] Instalando plugin opcional CEF (libgraph3_web.${EXT} + libgraph3-webhelper)..."
+    sudo cp -RP libgraph3_web.${EXT}* /usr/local/lib/ 2>/dev/null || true
+    sudo cp libgraph3-webhelper /usr/local/bin/libgraph3-webhelper 2>/dev/null || true
+    if [ -n "$CEF_ROOT_ARG" ] && [ -d "$CEF_ROOT_ARG/Release" ]; then
+        sudo mkdir -p /usr/local/lib/cef
+        sudo cp -RP "$CEF_ROOT_ARG/Release/"* /usr/local/lib/cef/ 2>/dev/null || true
+        if [ -d "$CEF_ROOT_ARG/Resources" ]; then
+            sudo cp -RP "$CEF_ROOT_ARG/Resources/"* /usr/local/lib/cef/ 2>/dev/null || true
+        fi
+    fi
+elif ls ../build-cef/libgraph3_web.${EXT}* >/dev/null 2>&1; then
+    echo "[INFO] Instalando plugin opcional CEF encontrado en build-cef/..."
+    sudo cp -RP ../build-cef/libgraph3_web.${EXT}* /usr/local/lib/ 2>/dev/null || true
+    sudo cp ../build-cef/libgraph3-webhelper /usr/local/bin/libgraph3-webhelper 2>/dev/null || true
+fi
+
+for hdr in libgraph3.h webui.h dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h legacy.h process.h; do
     sudo cp "../include/$hdr" /usr/local/include/ 2>/dev/null || true
 done
 for hdr in dos.h graphics.h conio.h iostream.h fstream.h iomanip.h alloc.h mem.h bios.h _null.h _defs.h legacy.h process.h; do
@@ -188,6 +231,7 @@ preprocess_src "$SRC_FILE"
 BUILD_ARGS+=("$PREPROC_OUT" "-I$SRC_DIR")
 
 skip_next=0
+HAS_CUSTOM_OUT=0
 for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
     if [ "$skip_next" -eq 1 ]; then
         BUILD_ARGS+=("$arg")
@@ -195,7 +239,13 @@ for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
         continue
     fi
     case "$arg" in
-        -o|-I|-L|-l|-isystem|-include)
+        -o)
+            HAS_CUSTOM_OUT=1
+            BUILD_ARGS+=("$arg")
+            skip_next=1
+            continue
+            ;;
+        -I|-L|-l|-isystem|-include)
             BUILD_ARGS+=("$arg")
             skip_next=1
             continue
@@ -214,12 +264,18 @@ for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
     BUILD_ARGS+=("$arg")
 done
 
-echo "Compilando ($COMPILER) $SRC_FILE -> $OUTFILE ..."
+OUT_FLAGS=()
+if [ "$HAS_CUSTOM_OUT" -eq 0 ]; then
+    OUT_FLAGS=("-o" "$OUTFILE")
+    echo "Compilando ($COMPILER) $SRC_FILE -> $OUTFILE ..."
+else
+    echo "Compilando ($COMPILER) $SRC_FILE ..."
+fi
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    "$COMPILER" "${BUILD_ARGS[@]}" ${LEGACY_FLAGS[@]+"${LEGACY_FLAGS[@]}"} -o "$OUTFILE" -I/usr/local/include -L/usr/local/lib -Wl,-rpath,/usr/local/lib -lgraph3 -lm
+    "$COMPILER" "${BUILD_ARGS[@]}" ${LEGACY_FLAGS[@]+"${LEGACY_FLAGS[@]}"} ${OUT_FLAGS[@]+"${OUT_FLAGS[@]}"} -I/usr/local/include -L/usr/local/lib -Wl,-rpath,/usr/local/lib -lgraph3 -lm
     STATUS=$?
 else
-    "$COMPILER" "${BUILD_ARGS[@]}" ${LEGACY_FLAGS[@]+"${LEGACY_FLAGS[@]}"} -o "$OUTFILE" -lgraph3 -lm
+    "$COMPILER" "${BUILD_ARGS[@]}" ${LEGACY_FLAGS[@]+"${LEGACY_FLAGS[@]}"} ${OUT_FLAGS[@]+"${OUT_FLAGS[@]}"} -lgraph3 -lm
     STATUS=$?
 fi
 

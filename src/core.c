@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "web/web_internal.h"
 #include <stdio.h>
 
 SDL_Window* lg_window = NULL;
@@ -84,10 +85,12 @@ int lg_match_palette_color(Uint8 r, Uint8 g, Uint8 b) {
 void lg_update_screen(void) {
     SDL_Texture *vis = lg_pages[lg_visual_page] ? lg_pages[lg_visual_page] : lg_screen_texture;
     if (!lg_renderer || !vis) return;
+    lg_web_pump();
     SDL_SetRenderTarget(lg_renderer, NULL);
     SDL_SetRenderDrawColor(lg_renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
     SDL_RenderClear(lg_renderer);
     SDL_RenderTexture(lg_renderer, vis, NULL, NULL);
+    lg_web_render_overlay(lg_renderer);
     SDL_RenderPresent(lg_renderer);
     SDL_SetRenderTarget(lg_renderer, lg_screen_texture);
 }
@@ -145,6 +148,7 @@ void lg_set_resolution(int width, int height) {
     lg_logical_width = width;
     lg_logical_height = height;
     lg_viewport = (struct viewporttype){0, 0, width - 1, height - 1, 1};
+    lg_web_on_video_resize(width, height);
 
     int win_w = width, win_h = height;
     lg_compute_window_size(width, height, &win_w, &win_h);
@@ -193,6 +197,7 @@ void initwindow(int width, int height, const char* title) {
     lg_logical_height = height;
     lg_viewport = (struct viewporttype){0, 0, width - 1, height - 1, 1};
     SDL_SetRenderLogicalPresentation(lg_renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    lg_web_on_video_resize(width, height);
     SDL_RaiseWindow(lg_window);
     lg_pages[0] = SDL_CreateTexture(lg_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, width, height);
     lg_screen_texture = lg_pages[0];
@@ -485,6 +490,7 @@ void getarccoords(struct arccoordstype *arccoords) {
 }
 
 void closegraph(void) {
+    lg_web_shutdown();
     lg_sound_on_closegraph();
     lg_destroy_pages();
     if (lg_default_font) {
@@ -515,11 +521,23 @@ void delay(int millis) {
     lg_update_screen();
     if (millis <= 0) {
         lg_procesar_eventos();
+        if (lg_web_active()) lg_web_pump();
         return;
     }
     Uint64 start = SDL_GetTicks();
+    Uint64 last_present = start;
     while (SDL_GetTicks() - start < (Uint64)millis) {
         lg_procesar_eventos();
+        if (lg_web_active()) {
+            lg_web_pump();
+            if (lg_web_visible()) {
+                Uint64 now = SDL_GetTicks();
+                if (now - last_present >= 16) {
+                    lg_update_screen();
+                    last_present = now;
+                }
+            }
+        }
         SDL_Delay(1);
     }
 }

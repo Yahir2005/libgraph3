@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "web/web_internal.h"
 #include <stdio.h>
 
 #define LG_KEY_QUEUE_CAP 64
@@ -225,6 +226,9 @@ void lg_procesar_eventos(void) {
         if (lg_renderer) {
             SDL_ConvertEventToRenderCoordinates(lg_renderer, &event);
         }
+        if (lg_web_handle_event(&event)) {
+            continue;
+        }
         if (event.type == SDL_EVENT_QUIT) {
             lg_push_key(27); /* ESC */
         } else if (event.type == SDL_EVENT_KEY_DOWN) {
@@ -314,8 +318,19 @@ int getch(void) {
     if (!lg_window) return getchar();
     lg_update_screen();
     lg_sync_key_buffer();
+    Uint64 last_present = SDL_GetTicks();
     while (lg_key_buffer == 0) {
         lg_procesar_eventos();
+        if (lg_web_active()) {
+            lg_web_pump();
+            if (lg_web_visible()) {
+                Uint64 now = SDL_GetTicks();
+                if (now - last_present >= 16) {
+                    lg_update_screen();
+                    last_present = now;
+                }
+            }
+        }
         SDL_Delay(10);
     }
     int key = lg_key_buffer;

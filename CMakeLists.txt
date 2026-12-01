@@ -4,6 +4,7 @@ if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 project(libgraph3 LANGUAGES C CXX)
 
+include(GNUInstallDirs)
 include(FetchContent)
 
 if(EXISTS "${CMAKE_BINARY_DIR}/_deps/sdl3-src")
@@ -26,9 +27,15 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL3_ttf)
 
+option(LIBGRAPH3_BUILD_EXAMPLES "Compilar los programas de ejemplo" OFF)
+option(LIBGRAPH3_ENABLE_WEBUI "Compilar el plugin opcional CEF OSR (libgraph3_web)" OFF)
+
 # ---------------------------------------------------------
 # 1. CONSTRUCCIÓN DE LA LIBRERÍA MODULAR
 # ---------------------------------------------------------
+# Nota: libgraph3 incluye por defecto el backend web ligero (Opción C:
+# servidor HTTP local + navegador del sistema, sin dependencias externas).
+# Nunca enlaza contra libcef.
 add_library(graph3 SHARED
     src/core.c
     src/events.c
@@ -42,6 +49,10 @@ add_library(graph3 SHARED
     src/ui/ui_containers.c
     src/ui/ui_table.c
     src/ui/ui_tabs.c
+    src/web/web_core.c
+    src/web/web_bridge.c
+    src/web/web_events.c
+    src/web/web_browser.c
 )
 
 target_include_directories(graph3
@@ -52,7 +63,12 @@ target_include_directories(graph3
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_link_libraries(graph3 PUBLIC SDL3::SDL3 SDL3_ttf::SDL3_ttf m)
+target_link_libraries(graph3 PUBLIC SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+if(UNIX)
+    target_link_libraries(graph3 PUBLIC m ${CMAKE_DL_LIBS})
+elseif(WIN32)
+    target_link_libraries(graph3 PRIVATE ws2_32 shell32)
+endif()
 
 if(APPLE)
     set_target_properties(graph3 PROPERTIES
@@ -62,9 +78,90 @@ if(APPLE)
 endif()
 
 # ---------------------------------------------------------
+# 1B. PLUGIN OPCIONAL CEF OSR (Opción A: libgraph3_web)
+# ---------------------------------------------------------
+# Se compila como librería separada cargada dinámicamente por libgraph3
+# cuando el usuario solicita WEBUI_BACKEND_CEF o LIBGRAPH3_WEB_BACKEND=cef.
+if(LIBGRAPH3_ENABLE_WEBUI)
+    # No descargamos CEF automaticamente: es una distribucion de ~300 MB.
+    if(NOT CEF_ROOT AND DEFINED ENV{CEF_ROOT})
+        set(CEF_ROOT "$ENV{CEF_ROOT}")
+    endif()
+    if(NOT CEF_ROOT AND DEFINED ENV{LIBGRAPH3_CEF_ROOT})
+        set(CEF_ROOT "$ENV{LIBGRAPH3_CEF_ROOT}")
+    endif()
+    if(NOT CEF_ROOT)
+        message(FATAL_ERROR
+            "LIBGRAPH3_ENABLE_WEBUI=ON requiere CEF_ROOT apuntando a una "
+            "distribucion binaria oficial de CEF (no se descarga sola).")
+    endif()
+    if(NOT EXISTS "${CEF_ROOT}/include/capi/cef_app_capi.h")
+        message(FATAL_ERROR
+            "CEF_ROOT='${CEF_ROOT}' no contiene include/capi/cef_app_capi.h. "
+            "Descarga una distribucion CEF y ajusta CEF_ROOT.")
+    endif()
+
+    find_library(LIBGRAPH3_CEF_LIBRARY
+        NAMES cef
+        PATHS "${CEF_ROOT}/Release" "${CEF_ROOT}"
+        NO_DEFAULT_PATH)
+    if(NOT LIBGRAPH3_CEF_LIBRARY)
+        message(FATAL_ERROR
+            "No se encontro libcef en '${CEF_ROOT}/Release'.")
+    endif()
+
+    add_library(graph3_web SHARED src/web/web_cef.c)
+    target_compile_definitions(graph3_web PRIVATE LIBGRAPH3_WITH_CEF=1)
+    if(DEFINED LIBGRAPH3_CEF_API_VERSION)
+        target_compile_definitions(graph3_web PRIVATE CEF_API_VERSION=${LIBGRAPH3_CEF_API_VERSION})
+    endif()
+    target_include_directories(graph3_web PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/web
+        "${CEF_ROOT}"
+    )
+    target_link_libraries(graph3_web PRIVATE SDL3::SDL3 "${LIBGRAPH3_CEF_LIBRARY}")
+    if(UNIX)
+        target_link_libraries(graph3_web PRIVATE m)
+    endif()
+    if(APPLE)
+        set_target_properties(graph3_web PROPERTIES
+            MACOSX_RPATH TRUE
+            BUILD_RPATH "${CEF_ROOT}/Release"
+            INSTALL_RPATH "@loader_path;@loader_path/cef;/usr/local/lib"
+        )
+    else()
+        set_target_properties(graph3_web PROPERTIES
+            BUILD_RPATH "${CEF_ROOT}/Release"
+            INSTALL_RPATH "$ORIGIN:$ORIGIN/cef"
+        )
+    endif()
+
+    add_executable(libgraph3-webhelper tools/webhelper.c)
+    target_link_libraries(libgraph3-webhelper PRIVATE graph3_web)
+    target_include_directories(libgraph3-webhelper PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/web
+    )
+    if(APPLE)
+        set_target_properties(libgraph3-webhelper PROPERTIES
+            MACOSX_RPATH TRUE
+            BUILD_RPATH "${CEF_ROOT}/Release"
+            INSTALL_RPATH "@executable_path;@executable_path/../lib"
+        )
+    else()
+        set_target_properties(libgraph3-webhelper PROPERTIES
+            BUILD_RPATH "${CEF_ROOT}/Release"
+            INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib:$ORIGIN/../lib/cef"
+        )
+    endif()
+
+    install(TARGETS graph3_web DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(TARGETS libgraph3-webhelper DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+# ---------------------------------------------------------
 # 2. HERRAMIENTAS Y EJEMPLOS (Opcionales)
 # ---------------------------------------------------------
-option(LIBGRAPH3_BUILD_EXAMPLES "Compilar los programas de ejemplo" OFF)
 if(LIBGRAPH3_BUILD_EXAMPLES)
     file(GLOB EXAMPLE_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/examples/*.c"
@@ -83,7 +180,6 @@ add_executable(cgraph-asm tools/asm_prep.c)
 # ---------------------------------------------------------
 # 3. REGLAS DE INSTALACIÓN (sudo cmake --install build)
 # ---------------------------------------------------------
-include(GNUInstallDirs)
 
 # Instala libgraph3.so / .dylib en /usr/local/lib
 install(TARGETS graph3 DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -94,6 +190,7 @@ install(TARGETS cgraph-asm DESTINATION ${CMAKE_INSTALL_BINDIR})
 # Instala las cabeceras públicas en /usr/local/include
 install(FILES
     include/libgraph3.h
+    include/webui.h
     include/dos.h
     include/graphics.h
     include/conio.h

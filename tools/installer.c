@@ -97,13 +97,16 @@ int main() {
     sprintf(comando, "sudo cp -RP $(find build/_deps \\( -name 'libSDL3_ttf.%s*' -o -name 'libSDL3_ttf.*.%s' \\)) /usr/local/lib/ 2>/dev/null", ext, ext);
     system(comando);
 
-    /* Copiamos el archivo compilado final de libgraph3 y cgraph-asm */
+    /* Copiamos el archivo compilado final de libgraph3, plugin web opcional y cgraph-asm */
     sprintf(comando, "sudo cp -RP build/libgraph3.%s* /usr/local/lib/ 2>/dev/null", ext);
     system(comando);
+    sprintf(comando, "sudo cp -RP build/libgraph3_web.%s* /usr/local/lib/ 2>/dev/null", ext);
+    system(comando);
+    system("sudo cp build/libgraph3-webhelper /usr/local/bin/libgraph3-webhelper 2>/dev/null");
     system("sudo cp build/cgraph-asm /usr/local/bin/cgraph-asm 2>/dev/null");
 
     /* Copiamos las cabeceras públicas */
-    system("sudo cp include/libgraph3.h include/dos.h include/graphics.h include/conio.h include/iostream.h include/fstream.h include/iomanip.h include/alloc.h include/mem.h include/bios.h include/_null.h include/_defs.h include/legacy.h include/process.h /usr/local/include/ 2>/dev/null");
+    system("sudo cp include/libgraph3.h include/webui.h include/dos.h include/graphics.h include/conio.h include/iostream.h include/fstream.h include/iomanip.h include/alloc.h include/mem.h include/bios.h include/_null.h include/_defs.h include/legacy.h include/process.h /usr/local/include/ 2>/dev/null");
 
     /* Copiamos la fuente por defecto */
     system("sudo mkdir -p /usr/local/share/libgraph3 && sudo cp assets/font.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null");
