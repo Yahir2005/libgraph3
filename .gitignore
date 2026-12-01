@@ -1,8 +1,38 @@
-# Ignorar todo lo generado por CMake
+# Build artifacts generados por CMake
 build/
 CMakeFiles/
 CMakeCache.txt
 Makefile
+cmake_install.cmake
+*.cmake
 
-# Ignorar dependencias externas descargadas por FetchContent
-build/_deps/
+# Archivos objeto y librerías compiladas
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Binarios ejecutables de prueba y utilidades
+programa
+installer
+cgraph-asm
+test_font
+test_font_bgi
+cgraph
+
+# Binarios compilados en examples/ y tools/
+examples/*
+!examples/*.c
+!examples/*.cpp
+!examples/*.h
+!examples/*.hpp
+!examples/*.bmp
+!examples/*.png
+!examples/README*
+
+tools/*
+!tools/*.c
+!tools/*.cpp
+!tools/*.sh

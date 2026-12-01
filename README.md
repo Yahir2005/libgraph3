@@ -46,12 +46,37 @@ Ya no tienes que escribir pesadas instrucciones `gcc` incluyendo el motor de SDL
 Gracias a que `install.sh` registra un comando global en el sistema, para compilar cualquier código puedes usar simplemente:
 
 ```bash
+# Para proyectos en C:
 cgraph mi_programa.c
+
+# Para proyectos en C++ (autodetecta .cpp/.cc/.cxx/.C o usa cgraph++):
+cgraph mi_programa.cpp
+
+# Compilar códigos clásicos de MS-DOS / Turbo C++ con soporte --legacy:
+cgraph --legacy mi_codigo_turboc.cpp
 ```
-*Esto autocompletará el enlace y te entregará inmediatamente tu archivo ejecutable `./mi_programa`.*
+*Esto autocompletará el enlace y te entregará inmediatamente tu archivo ejecutable `./mi_programa`. La bandera `--legacy` define `LIBGRAPH3_LEGACY=1`, habilita `-Wno-write-strings` (y `-fpermissive` en C++) y ejecuta `cgraph-asm --legacy` dejando listo el pre-traductor para futuras transformaciones heredadas.*
+
+### Soporte Nativo para C++
+Al incluir `<libgraph3.h>` desde C++, además de la API clásica en `extern "C"`, dispones automáticamente de:
+* Sobrecargas directas para `std::string` (`initwindow`, `outtext`, `outtextxy`, `button`, `checkbox`, `slider`, `textfield`, `readimagefile`, `inputdialog_int`, `textwidth`, `textheight`).
+* Sobrecargas para `std::vector<int>` en `drawpoly()` y `fillpoly()`, y punteros `bool*` en `checkbox()` y `textfield()`.
+* Parámetro de título opcional en `initwindow(width, height)` y modo `COPY_PUT` opcional en `putimage(left, top, bitmap)`.
+* Clase RAII `libgraph3::ScopedGraph` para inicializar y cerrar la ventana automáticamente al salir del ámbito.
+
+### Compatibilidad MS-DOS / Turbo C++ (`<graphics.h>`, `<conio.h>`, `<dos.h>`, `<bios.h>`)
+Incluyendo las cabeceras clásicas puedes compilar código heredado de Turbo C / Borland C++ sin reescribir su estructura:
+* **Cabeceras puente incluidas** (con enlaces simbólicos en mayúsculas `GRAPHICS.H`, `CONIO.H`, `DOS.H`, etc. instalados en `/usr/local/include/`):
+  * `<graphics.h>` / `<libgraph3.h>`: API BGI completa (primitivas rellenas, páginas de video, viewport, paleta EGA/VGA, fuentes y errores `gr*`).
+  * `<conio.h>`: `getch`, `getche`, `kbhit`, `ungetch`, `clrscr`, `clreol`, `gotoxy`, `wherex`, `wherey`, `textcolor`, `textbackground`, `textattr`, `highvideo`, `lowvideo`, `normvideo`, `_setcursortype`, `window`, `gettextinfo`, `putch`, `cputs`, `cprintf`.
+  * `<dos.h>`: `int86`, `int86x`, `geninterrupt`, `union REGS`, `struct SREGS`, `pokeb`/`poke`/`peekb`/`peek`, `getdate`, `gettime`, `sleep`, `delay`, `sound`/`nosound`, `randomize`/`random`, `itoa`, puertos E/S (`inportb`/`outportb`/`inport`/`outport`/`inp`/`outp`, con emulación de VSync en `0x3DA`) e intérprete de bloques `asm {}` (`INT 10h`, `INT 16h`, `INT 21h`, `INT 33h`, memoria VGA `0xA000` / texto `0xB800`).
+  * `<bios.h>`: `bioskey` y `_bios_keybrd` (`_KEYBRD_READ`, `_KEYBRD_READY`, `_KEYBRD_SHIFTSTATUS`, `_NKEYBRD_*`).
+  * `<alloc.h>`, `<mem.h>`, `<iomanip.h>`, `<iostream.h>`, `<fstream.h>`, `<process.h>`, `<_null.h>`, `<_defs.h>`: compatibilidad con memoria lejana (`far`/`near`/`huge`/`_Cdecl`, `farmalloc`/`farfree`/`coreleft`/`farcoreleft`), bloques de memoria (`movmem`/`setmem`) y cabeceras pre-estándar C++.
+* **Con `cgraph`:** Soporta bloques literales `asm { mov ah, 0Ch ... int 10h }` mediante el pre-traductor automático `cgraph-asm` (`cgraph-asm [--legacy] <entrada> <salida>`).
+* **Con `gcc`/`g++` directo:** Usa la macro `ASM( ... )` o `dos_asm("...")` (consulta [examples/dos_asm_demo.c](examples/dos_asm_demo.c)).
 
 ### Directorio de Ejemplos
-Dentro del repositorio clonado encontrarás una carpeta llamada `ejemplos/`. Te sugerimos explorar y compilar los archivos (`01_basico.c`, `02_colores.c`, ..., `06_avanzado.c`) para dominar rápidamente la librería.
+Dentro del repositorio clonado encontrarás una carpeta llamada `examples/`. Te sugerimos explorar y compilar los archivos (`01_basico.c`, ..., `08_pestanas.c`, `login_demo.c`, `lamp_installer.c`, `cpp_demo.cpp`, `dos_asm_demo.c`) para dominar rápidamente la librería.
 
 ### Código Básico (Hola Mundo Gráfico)
 
@@ -86,51 +111,60 @@ int main() {
 
 ## 📚 Referencia de la API (Funciones Portadas)
 
-**Control del Sistema:**
-* `initgraph(int *gd, int *gm, const char *path)` *(Modo Legacy)*
+**Control del Sistema, Modos y Ventana Gráfica:**
+* `detectgraph(int *graphdriver, int *graphmode)`, `initgraph(int *gd, int *gm, const char *path)`
 * `initwindow(int width, int height, const char* title)` *(Modo Moderno)*
-* `closegraph()`
+* `closegraph()`, `graphdefaults()`, `restorecrtmode()`
+* `graphresult()`, `grapherrormsg(int errorcode)`
+* `getgraphmode()`, `setgraphmode(int mode)`, `getmaxmode()`, `getdrivername()`, `getmodename(int mode_number)`, `getmoderange(int graphdriver, int *lomode, int *himode)`
+* `setviewport(int left, int top, int right, int bottom, int clip)`, `clearviewport()`, `getviewsettings(struct viewporttype *viewport)`
+* `setactivepage(int page)`, `setvisualpage(int page)`
+* `getaspectratio(int *xasp, int *yasp)`, `setaspectratio(int xasp, int yasp)`
 * `delay(int millis)`
 
 **Lectura de Entorno y Estado:**
-* `getmaxx()`, `getmaxy()`
-* `getx()`, `gety()`
+* `getmaxx()`, `getmaxy()`, `getmaxcolor()`
+* `getx()`, `gety()`, `moveto(int x, int y)`, `moverel(int dx, int dy)`
 * `getcolor()`, `getbkcolor()`
+* `getlinesettings(struct linesettingstype *lineinfo)`, `getfillsettings(struct fillsettingstype *fillinfo)`
+* `getarccoords(struct arccoordstype *arccoords)`
 * `textwidth(const char *text)`, `textheight(const char *text)`
 
 **Interacción (Teclado y Ratón):**
 * `kbhit()`: Verifica si hay teclas en cola sin pausar el hilo.
-* `getch()`: Captura la tecla presionada.
+* `getch()`, `getche()`, `ungetch(int ch)`
+* `bioskey(int cmd)`, `_bios_keybrd(unsigned int cmd)` (`<bios.h>`)
 * `mousex()`, `mousey()`, `ismouseclick()`, `clearmouseclick()`, `ismousedown()`
 
 **Geometría y Relleno:**
-* `putpixel(int x, int y, int color)`
-* `line(int x1, int y1, int x2, int y2)`
+* `putpixel(int x, int y, int color)`, `getpixel(int x, int y)`
+* `line(int x1, int y1, int x2, int y2)`, `lineto(int x, int y)`, `linerel(int dx, int dy)`, `setlinestyle(int linestyle, unsigned int upattern, int thickness)`
 * `rectangle(int left, int top, int right, int bottom)`
 * `circle(int x, int y, int radius)`
-* `ellipse(int x, int y, int stangle, int endangle, int xradius, int yradius)`
-* `arc(int x, int y, int stangle, int endangle, int radius)`
-* `drawpoly(int numpoints, int *polypoints)`
-* `bar(int left, int top, int right, int bottom)`
+* `ellipse(int x, int y, int stangle, int endangle, int xradius, int yradius)`, `fillellipse(int x, int y, int xradius, int yradius)`
+* `arc(int x, int y, int stangle, int endangle, int radius)`, `pieslice(int x, int y, int stangle, int endangle, int radius)`, `sector(int x, int y, int stangle, int endangle, int xradius, int yradius)`
+* `drawpoly(int numpoints, const int *polypoints)`, `fillpoly(int numpoints, const int *polypoints)`
+* `bar(int left, int top, int right, int bottom)`, `bar3d(int left, int top, int right, int bottom, int depth, int topflag)`
 * `floodfill(int x, int y, int border)`
 
-**Colores y Estilos:**
-* `setcolor(int color)`
-* `setbkcolor(int color)`
+**Colores, Paleta y Estilos:**
+* `setcolor(int color)`, `setbkcolor(int color)`
 * `setfillstyle(int pattern, int color)`
+* `setpalette(int colornum, int color)`, `setallpalette(const struct palettetype *palette)`, `setrgbpalette(int colornum, int red, int green, int blue)`
+* `getpalette(struct palettetype *palette)`, `getdefaultpalette()`, `getpalettesize()`
 * `cleardevice()`
 * Macro `COLOR(R, G, B)`
 
 **Texto:**
-* `outtextxy(int x, int y, const char *text)`
-* `settextstyle(int font, int direction, int charsize)`
-* `settextjustify(int horiz, int vert)`
+* `outtext(const char *textstring)`, `outtextxy(int x, int y, const char *text)`
+* `settextstyle(int font, int direction, int charsize)` (`HORIZ_DIR`, `VERT_DIR`, `DEFAULT_FONT`..`BOLD_FONT`, `USER_CHAR_SIZE`)
+* `settextjustify(int horiz, int vert)`, `setusercharsize(int multx, int divx, int multy, int divy)`, `gettextsettings(struct textsettingstype *texttypeinfo)`
 
 **Memoria Visual e Imágenes (Sprites):**
 * `imagesize(int left, int top, int right, int bottom)`
 * `getimage(int left, int top, int right, int bottom, void *bitmap)`
-* `putimage(int left, int top, void *bitmap, int op)`
-* `readimagefile(const char *filename, int left, int top, int right, int bottom)`
+* `putimage(int left, int top, void *bitmap, int op)` (`COPY_PUT`, `XOR_PUT`, `OR_PUT`, `AND_PUT`, `NOT_PUT`)
+* `readimagefile(const char *filename, int left, int top, int right, int bottom)` *(soporta separadores `/` y `\`)*
 
 **Controles de Interfaz de Usuario (UI):**
 * `button(left, top, right, bottom, text)`

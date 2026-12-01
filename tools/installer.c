@@ -93,8 +93,11 @@ int main() {
     sprintf(comando, "sudo cp -RP build/libgraph3.%s /usr/local/lib/ 2>/dev/null", ext);
     system(comando);
 
-    /* Copiamos la cabecera global pública */
-    system("sudo cp libgraph3.h /usr/local/include/ 2>/dev/null");
+    /* Copiamos las cabeceras públicas */
+    system("sudo cp include/libgraph3.h include/dos.h include/graphics.h include/conio.h include/iostream.h include/fstream.h include/iomanip.h include/alloc.h include/mem.h include/bios.h include/_null.h include/_defs.h include/process.h /usr/local/include/ 2>/dev/null");
+
+    /* Copiamos la fuente por defecto */
+    system("sudo mkdir -p /usr/local/share/libgraph3 && sudo cp assets/font.ttf /usr/local/share/libgraph3/font.ttf 2>/dev/null");
 
     /* 5. REFRESCAR LA CACHÉ DEL ENLAZADOR DINÁMICO */
     printf("\n[4/4] Finalizando configuraciones locales...\n");
@@ -110,7 +113,8 @@ int main() {
     printf(" ¡Proceso completado con éxito global!\n");
     printf(" El motor ya está disponible de manera universal en tu equipo.\n");
     printf(" Compila tus códigos fuente desde cualquier directorio con:\n");
-    printf(" gcc tu_codigo.c -o ejecutable -lgraph3 -lSDL3 -lSDL3_ttf -lm\n");
+    printf("   C:   gcc tu_codigo.c -o ejecutable -lgraph3 -lm\n");
+    printf("   C++: g++ tu_codigo.cpp -o ejecutable -lgraph3 -lm\n");
     printf("====================================================\n");
 
     return 0;
