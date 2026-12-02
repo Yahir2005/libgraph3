@@ -797,6 +797,7 @@ int editorpane(int left, int top, int right, int bottom, char *buffer, int max_l
 
     int auto_scroll = 0;
     if (focused) {
+        lg_ui_text_focus_mode = LG_UI_TEXT_FOCUS_EDITOR;
         int key;
         while ((key = lg_pop_key_for_multiline(1)) != 0) {
             int len = (int)strlen(buffer);

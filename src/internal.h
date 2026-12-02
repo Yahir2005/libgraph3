@@ -48,7 +48,14 @@ extern int lg_current_charsize;
 extern int lg_bgi_compat_mode;
 
 /* Estado de entrada (teclado y ratón) */
+#define LG_UI_TEXT_FOCUS_NONE      0
+#define LG_UI_TEXT_FOCUS_SINGLE    1
+#define LG_UI_TEXT_FOCUS_MULTILINE 2
+#define LG_UI_TEXT_FOCUS_EDITOR    3
+
 extern int lg_key_buffer;
+extern int lg_ui_text_focus_mode;
+extern Uint64 lg_last_present_ticks;
 extern int lg_mouse_x;
 extern int lg_mouse_y;
 extern int lg_mouse_clicked;

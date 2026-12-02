@@ -214,6 +214,9 @@ int main() {
   * `splitpane(left, top, right, bottom, vertical_split, &ratio, first_rect4, second_rect4)`
   * `desktoppane(left, top, right, bottom)` y `internalframe(&frame, title, bounds_rect4, client_rect4)` (`LGInternalFrame`)
   * `layeredpane_begin(...)`, `layeredpane_set_layer(...)`, `layeredpane_sort_frames(...)`, `layeredpane_end()` (`LG_LAYER_*`)
+* **Modo Retenido Opcional (sin bucle `while` manual):**
+  * `ui_run()`, `ui_step()`, `ui_quit()`, `ui_reset()`, `ui_set_background()`, `ui_set_draw_callback()`, `ui_set_key_callback()`, `ui_set_visible()`, `ui_set_text()`, `ui_set_focus()`
+  * Constructores declarativos `ui_add_panel`, `ui_add_label`, `ui_add_button`, `ui_add_togglebutton`, `ui_add_checkbox`, `ui_add_radiobutton`, `ui_add_buttongroup`, `ui_add_slider`, `ui_add_spinner`, `ui_add_progressbar`, `ui_add_textfield`, `ui_add_passwordfield`, `ui_add_formattedfield`, `ui_add_formattedfield_mask`, `ui_add_textarea`, `ui_add_combobox`, `ui_add_listview`, `ui_add_treeview`, `ui_add_toolbar`, `ui_add_textpane`, `ui_add_editorpane` (ver [examples/14_ui_sin_bucle.c](examples/14_ui_sin_bucle.c)).
 
 **Audio PC Speaker (`<dos.h>`):**
 * `sound(unsigned frequency)` y `nosound()`

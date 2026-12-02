@@ -124,6 +124,7 @@ static int lg_singleline_input_core(int x, int y, int width, char *buffer, int m
     const char *eff_mask = (fmt_type == LG_FMT_DATE) ? "##/##/####" : mask;
 
     if (focused) {
+        lg_ui_text_focus_mode = LG_UI_TEXT_FOCUS_SINGLE;
         int key;
         while ((key = lg_pop_key_for_text()) != 0) {
             int len = (int)strlen(buffer);
@@ -290,6 +291,7 @@ int textarea(int left, int top, int right, int bottom, char *buffer, int max_len
 
     int auto_scroll_end = 0;
     if (focused) {
+        lg_ui_text_focus_mode = LG_UI_TEXT_FOCUS_MULTILINE;
         int key;
         while ((key = lg_pop_key_for_multiline(0)) != 0) {
             int len = (int)strlen(buffer);

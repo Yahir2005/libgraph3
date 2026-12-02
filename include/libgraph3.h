@@ -348,6 +348,48 @@ int drawtabs(int x, int y, int total_width, int tab_height, const char *tabs[], 
 /* Cuadros de Diálogo (UI) */
 int inputdialog_int(const char *prompt);
 
+/* ============================================================================
+ * Modo Retenido Opcional (UI sin bucle while manual: ui_add_* + ui_run())
+ * ============================================================================ */
+typedef void (*ui_callback_t)(void *userdata);
+typedef void (*ui_index_callback_t)(int index, void *userdata);
+typedef void (*ui_key_callback_t)(int key, void *userdata);
+
+void ui_reset(void);
+void ui_set_background(int color);
+void ui_set_draw_callback(ui_callback_t cb, void *userdata);
+void ui_set_key_callback(ui_key_callback_t cb, void *userdata);
+void ui_run(void);
+void ui_step(void);
+void ui_quit(void);
+
+void ui_set_visible(int widget_id, int visible);
+void ui_set_text(int widget_id, const char *text);
+void ui_set_focus(int widget_id);
+
+int ui_add_panel(int left, int top, int right, int bottom, const char *title);
+int ui_add_label(int x, int y, const char *text, int color);
+int ui_add_separator(int x, int y, int length, int vertical);
+int ui_add_button(int left, int top, int right, int bottom, const char *text, ui_callback_t on_click, void *userdata);
+int ui_add_togglebutton(int left, int top, int right, int bottom, const char *text, int *active, ui_callback_t on_change, void *userdata);
+int ui_add_checkbox(int x, int y, const char *text, int *state, ui_callback_t on_change, void *userdata);
+int ui_add_radiobutton(int x, int y, const char *text, int value, int *group_selected, ui_callback_t on_change, void *userdata);
+int ui_add_buttongroup(int x, int y, const char *options[], int num_options, int *selected_index, int horizontal, ui_callback_t on_change, void *userdata);
+int ui_add_slider(int x, int y, int len, const char *text, int *value, ui_callback_t on_change, void *userdata);
+int ui_add_spinner(int x, int y, int width, int *value, int min_val, int max_val, int step, ui_callback_t on_change, void *userdata);
+int ui_add_progressbar(int left, int top, int right, int bottom, int *percent);
+int ui_add_textfield(int x, int y, int width, char *buffer, int max_len);
+int ui_add_passwordfield(int x, int y, int width, char *buffer, int max_len);
+int ui_add_formattedfield(int x, int y, int width, char *buffer, int max_len, int format_type);
+int ui_add_formattedfield_mask(int x, int y, int width, char *buffer, int max_len, const char *mask);
+int ui_add_textarea(int left, int top, int right, int bottom, char *buffer, int max_len);
+int ui_add_combobox(int x, int y, int width, const char *items[], int num_items, int *selected_index, ui_callback_t on_change, void *userdata);
+int ui_add_listview(int left, int top, int right, int bottom, const char *items[], int num_items, int *selected_index, ui_callback_t on_change, void *userdata);
+int ui_add_treeview(int left, int top, int right, int bottom, LGTreeNode nodes[], int num_nodes, int *selected_index, ui_callback_t on_change, void *userdata);
+int ui_add_toolbar(int x, int y, int width, int height, const char *items[], int num_items, ui_index_callback_t on_click, void *userdata);
+int ui_add_textpane(int left, int top, int right, int bottom, const char *markup_text);
+int ui_add_editorpane(int left, int top, int right, int bottom, char *buffer, int max_len);
+
 #ifdef __cplusplus
 } /* extern "C" */
 

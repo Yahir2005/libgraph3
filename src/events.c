@@ -309,9 +309,27 @@ int lg_pop_key_for_multiline(int capture_tab) {
 
 int kbhit(void) {
     if (!lg_window) return 0;
-    lg_update_screen();
+    Uint64 now = SDL_GetTicks();
+    if (lg_last_present_ticks == 0 || (now - lg_last_present_ticks) >= 50) {
+        lg_update_screen();
+    }
     lg_procesar_eventos();
-    return (lg_key_buffer != 0) ? 1 : 0;
+    if (lg_key_buffer == 0) return 0;
+
+    /*
+     * Si un campo de texto (textfield/passwordfield/formattedfield/textarea/editorpane)
+     * tiene el foco en este frame, no exponer a kbhit() las teclas de escritura que
+     * llegaron a mitad del frame: quedan en cola para el widget en el siguiente frame
+     * y solo se reportan las teclas de control que el widget no consume.
+     */
+    if (lg_ui_text_focus_mode == LG_UI_TEXT_FOCUS_SINGLE) {
+        return (lg_key_buffer == 27 || lg_key_buffer == 9 || lg_key_buffer == 13) ? 1 : 0;
+    } else if (lg_ui_text_focus_mode == LG_UI_TEXT_FOCUS_MULTILINE) {
+        return (lg_key_buffer == 27 || lg_key_buffer == 9) ? 1 : 0;
+    } else if (lg_ui_text_focus_mode == LG_UI_TEXT_FOCUS_EDITOR) {
+        return (lg_key_buffer == 27) ? 1 : 0;
+    }
+    return 1;
 }
 
 int getch(void) {

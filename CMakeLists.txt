@@ -49,6 +49,7 @@ add_library(graph3 SHARED
     src/ui/ui_containers.c
     src/ui/ui_table.c
     src/ui/ui_tabs.c
+    src/ui/ui_app.c
     src/web/web_core.c
     src/web/web_bridge.c
     src/web/web_events.c

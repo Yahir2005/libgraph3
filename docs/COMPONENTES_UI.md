@@ -135,9 +135,44 @@ Niveles Z predefinidos (`LG_LAYER_*`):
 
 ---
 
-## 6. Ejemplos Relacionados
+## 6. Modo Retenido Opcional (Sin bucle `while` manual: `ui_add_*` + `ui_run()`)
+
+Si estás construyendo un formulario o aplicación de escritorio y **no quieres escribir manualmente** `while`, `cleardevice()`, `kbhit()`, foco con `TAB` ni cuidar el orden de `combobox`, puedes declarar tus widgets una vez y ceder el bucle a `ui_run()`:
+
+```c
+#include <libgraph3.h>
+
+static void on_salir(void *ud) { (void)ud; ui_quit(); }
+
+int main(void) {
+    initwindow(520, 320, "Sin bucle while");
+    int activo = 1, volumen = 60;
+    char nombre[64] = "";
+
+    int id_txt = ui_add_textfield(30, 40, 260, nombre, sizeof(nombre));
+    ui_set_focus(id_txt);
+    ui_add_checkbox(30, 90, "Activar sonido", &activo, NULL, NULL);
+    ui_add_slider(30, 130, 200, "Volumen", &volumen, NULL, NULL);
+    ui_add_progressbar(30, 175, 290, 200, &volumen);
+    ui_add_button(30, 225, 150, 260, "Salir", on_salir, NULL);
+
+    ui_run(); /* Maneja eventos, TAB, ESC, popups de combobox y redibujo */
+    closegraph();
+    return 0;
+}
+```
+
+### API del Modo Retenido
+* **Ciclo de vida y control:** `ui_run()`, `ui_step()`, `ui_quit()`, `ui_reset()`, `ui_set_background(color)`, `ui_set_draw_callback(cb, userdata)`, `ui_set_key_callback(cb, userdata)`.
+* **Modificación dinámica:** `ui_set_visible(id, visible)`, `ui_set_text(id, text)`, `ui_set_focus(id)`.
+* **Constructores (`ui_add_*`, devuelven `int widget_id`):** `ui_add_panel`, `ui_add_label`, `ui_add_separator`, `ui_add_button`, `ui_add_togglebutton`, `ui_add_checkbox`, `ui_add_radiobutton`, `ui_add_buttongroup`, `ui_add_slider`, `ui_add_spinner`, `ui_add_progressbar`, `ui_add_textfield`, `ui_add_passwordfield`, `ui_add_formattedfield`, `ui_add_formattedfield_mask`, `ui_add_textarea`, `ui_add_combobox`, `ui_add_listview`, `ui_add_treeview`, `ui_add_toolbar`, `ui_add_textpane`, `ui_add_editorpane`.
+
+---
+
+## 7. Ejemplos Relacionados
 
 * [examples/09_suite_ui.c](../examples/09_suite_ui.c) — Recorrido completo en 4 pestañas por los 16 nuevos componentes.
 * [examples/11_ui_formulario_validado.c](../examples/11_ui_formulario_validado.c) — Formulario real con validación, máscaras, contraseñas y progreso.
 * [examples/12_ui_ide_mdi.c](../examples/12_ui_ide_mdi.c) — Mini-IDE con `toolbar`, `splitpane`, `treeview`, `editorpane`, `textpane`, `scrollpane`, `desktoppane` e `internalframe`.
+* [examples/14_ui_sin_bucle.c](../examples/14_ui_sin_bucle.c) — Aplicación completa en **Modo Retenido** (`ui_add_*` + `ui_run()`) sin escribir ningún bucle `while`.
 * [examples/login_demo.c](../examples/login_demo.c) — Pantalla de acceso con `textfield` y `passwordfield`.

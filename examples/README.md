@@ -36,6 +36,7 @@ Todos los ejemplos pueden compilarse de dos maneras:
 | [09_suite_ui.c](09_suite_ui.c) | Recorrido completo en 4 pestañas por los 16 nuevos componentes estilo Swing. |
 | [11_ui_formulario_validado.c](11_ui_formulario_validado.c) | Formulario práctico con `panel`, `separator`, `passwordfield`, `formattedfield`, `formattedfield_mask`, `buttongroup`, `togglebutton`, `spinner`, `combobox` y `textarea`. |
 | [12_ui_ide_mdi.c](12_ui_ide_mdi.c) | Mini-IDE con `toolbar`, `splitpane`, `treeview`, `editorpane`, `textpane`, `begin_scrollpane`, `desktoppane`, `internalframe` y `layeredpane_*`. |
+| [14_ui_sin_bucle.c](14_ui_sin_bucle.c) | **Modo Retenido (`ui_add_*` + `ui_run()`):** controles reactivos y vista previa BGI sin escribir ningún bucle `while` manual. |
 | [login_demo.c](login_demo.c) | Ventana de inicio de sesión con entrada de texto y contraseña. |
 | [lamp_installer.c](lamp_installer.c) | Asistente estilo instalador gráfico con widgets integrados. |
 

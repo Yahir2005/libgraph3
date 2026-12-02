@@ -29,6 +29,8 @@ struct arccoordstype lg_last_arc = {0, 0, 0, 0, 0, 0};
 struct viewporttype lg_viewport = {0, 0, 639, 479, 1};
 
 int lg_key_buffer = 0;
+int lg_ui_text_focus_mode = LG_UI_TEXT_FOCUS_NONE;
+Uint64 lg_last_present_ticks = 0;
 int lg_mouse_x = 0;
 int lg_mouse_y = 0;
 int lg_mouse_clicked = 0;
@@ -92,6 +94,7 @@ void lg_update_screen(void) {
     SDL_RenderTexture(lg_renderer, vis, NULL, NULL);
     lg_web_render_overlay(lg_renderer);
     SDL_RenderPresent(lg_renderer);
+    lg_last_present_ticks = SDL_GetTicks();
     SDL_SetRenderTarget(lg_renderer, lg_screen_texture);
 }
 
@@ -490,6 +493,7 @@ void getarccoords(struct arccoordstype *arccoords) {
 }
 
 void closegraph(void) {
+    ui_reset();
     lg_web_shutdown();
     lg_sound_on_closegraph();
     lg_destroy_pages();
@@ -509,6 +513,8 @@ void closegraph(void) {
     lg_logical_width = 0;
     lg_logical_height = 0;
     lg_key_buffer = 0;
+    lg_ui_text_focus_mode = LG_UI_TEXT_FOCUS_NONE;
+    lg_last_present_ticks = 0;
     lg_mouse_clicked = 0;
     lg_mouse_down = 0;
     lg_frame_has_click = 0;
@@ -556,6 +562,7 @@ void setbkcolor(int color) {
 }
 
 void cleardevice(void) {
+    lg_ui_text_focus_mode = LG_UI_TEXT_FOCUS_NONE;
     if (lg_frame_has_click) {
         lg_click_age++;
         if (lg_click_age > 1) {
